@@ -69,5 +69,13 @@ Production Google sign-in uses the same public OAuth client ID in two places:
 The Static Web Apps origin must be registered as an authorised JavaScript origin
 in the Google OAuth client. This sign-in flow does not use a Google client secret.
 
+Google checks the `Referer` of the sign-in button iframe against those origins and
+returns 400 when it is missing. Static Web Apps otherwise serves
+`Referrer-Policy: same-origin`, which omits the header on cross-site requests.
+`uucars-web/public/staticwebapp.config.json` therefore sets
+`strict-origin-when-cross-origin`, which sends Google only the site origin, without
+the path or query string. Vite does not apply this file, so verify the header and
+the button on the deployed site.
+
 Production secrets belong in GitHub or Azure configuration and must not be
 committed to the repository.
