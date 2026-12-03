@@ -210,6 +210,22 @@ a {
   animation: shimmer 1.8s infinite;
 }
 
+/* Google 登录按钮：加载时先显示占位按钮，再换成正式 iframe。
+   让两者占同一个网格单元，避免 iframe 先排在下方再跳上来。 */
+.google-sign-in-button > div {
+  display: grid;
+}
+
+.google-sign-in-button > div > * {
+  grid-area: 1 / 1;
+}
+
+/* Google 的占位图标按 content-box 计算尺寸；
+   全局 border-box 会把它压成 0×0，所以在这里还原。 */
+.google-sign-in-button div:has(> svg) {
+  box-sizing: content-box;
+}
+
 /* Layout 撑满屏幕高度，footer 自动沉底 */
 .layout-root {
   display: flex;
