@@ -36,6 +36,7 @@ function GoogleSignInButton({ onAuthenticated }: GoogleSignInButtonProps) {
       shape="circle"
       size="large"
       theme="outline"
+      containerProps={{ className: "google-sign-in-button" }}
       onSuccess={(response) => {
         void handleSuccess(response);
       }}
