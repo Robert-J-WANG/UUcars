@@ -1,6 +1,6 @@
 // src/components/SellerBanner.tsx
 import { Link } from "react-router-dom";
-import { ArrowRight, BadgeCheck, Clock } from "lucide-react";
+import { ArrowRight, BadgeCheck, ShieldCheck } from "lucide-react";
 // 静态图片：放在 src/assets/seller-banner.jpg
 // Vite 构建时会自动压缩并加上 hash（如 seller-banner.a3f2c1.jpg）
 import sellerImg from "@/assets/seller-banner.jpg";
@@ -29,7 +29,10 @@ export default function SellerBanner() {
         />
       </div>
 
-      {/* ── 右侧：说明文字 + CTA ── */}
+      {/* ── 右侧：说明文字 + CTA ──
+          文案只描述 UUcars 已实现的卖车流程：
+          免费发布、可保存草稿、Admin 审核通过后才公开。
+          不写无法证明的数字（如买家数量），也不套用其他平台的宣传语。 */}
       <div className="flex flex-col justify-center gap-8 px-8 py-8">
         <div>
           <h2
@@ -39,22 +42,23 @@ export default function SellerBanner() {
               fontFamily: "'DM Serif Display', serif",
             }}
           >
-            Sell your car. Free, forever.
+            Selling your car? List it on UUcars.
           </h2>
           <p
             className="text-sm leading-relaxed"
             style={{ color: "var(--color-text-secondary)" }}
           >
-            List your car in minutes and reach thousands of buyers. No waiting,
-            no fees, no expiry — your listing stays live until it sells.
+            Add the details and photos, save a draft whenever you need to, and
+            submit when you are ready. Every listing is reviewed before it goes
+            live, so buyers can browse with confidence.
           </p>
         </div>
 
-        {/* 两个亮点 */}
+        {/* 两个亮点：与上面的流程说明对应 */}
         <div className="flex flex-wrap gap-10">
           {[
-            { icon: BadgeCheck, text: "No success fees" },
-            { icon: Clock, text: "Live until sold" },
+            { icon: BadgeCheck, text: "Free to list" },
+            { icon: ShieldCheck, text: "Reviewed before publishing" },
           ].map(({ icon: Icon, text }) => (
             <span
               key={text}
@@ -81,7 +85,7 @@ export default function SellerBanner() {
               color: "var(--color-text-inverse)",
             }}
           >
-            List my car now
+            Start a listing
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>

@@ -12,6 +12,7 @@ import HeroBanner from "@/components/HeroBanner";
 import LatestCarousel from "@/components/LatestCarousel";
 import SellerBanner from "@/components/SellerBanner";
 import Pagination from "@/components/Pagination";
+import LoadingState from "@/components/LoadingState";
 
 const PAGE_SIZE = 6;
 
@@ -100,6 +101,9 @@ export default function HomePage() {
 
         {/* Filters：横向排列在列表上方 */}
         <CarFilters />
+
+        {/* 骨架屏已表示正在加载，等待超过几秒时再显示提示 */}
+        {isLoading && <LoadingState delayed />}
 
         {/* 车辆卡片网格
             justify-items-center：配合 CarCard 的 max-w-sm，让卡片在格子里居中

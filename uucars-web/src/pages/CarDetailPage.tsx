@@ -15,11 +15,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import ImageGallery from "@/components/ImageGallery";
+import LoadingState from "@/components/LoadingState";
 
 export default function CarDetailPage() {
   const { id } = useParams();
   const carId = Number(id);
-  const { user, isAuthenticated } = useAuthStore();
+  const { user, isAuthenticated, isInitializing } = useAuthStore();
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const navigate = useNavigate();
@@ -36,7 +37,11 @@ export default function CarDetailPage() {
   } = useQuery({
     queryKey: ["car", carId],
     queryFn: () => carsApi.getById(carId),
-    enabled: !isNaN(carId),
+    // 卖家和 Admin 能看到未发布的车，但这需要请求带上 Token。
+    // 会话恢复完成前请求不带 Token，会得到 404 并被缓存，
+    // Token 到达后也不会重新请求，所以先等恢复结果。
+    // 从未登录过的访客没有需要恢复的会话，isInitializing 会立即变成 false。
+    enabled: !isNaN(carId) && !isInitializing,
   });
 
   // 查询当前用户是否已收藏这辆车（未登录用户不需要查）
@@ -132,7 +137,9 @@ export default function CarDetailPage() {
     },
   });
 
-  if (isLoading) return <div className="p-8">Loading...</div>;
+  // 等待会话恢复时车辆请求还没有发出（isLoading 为 false），
+  // 需要单独判断 isInitializing，否则会误显示 "Car not found"。
+  if (isInitializing || isLoading) return <LoadingState />;
   if (error || !car) return <div className="p-8">Car not found.</div>;
 
   /* ── 权限判断 ── */
@@ -140,6 +147,9 @@ export default function CarDetailPage() {
   const isOwner = user?.id === car?.sellerId;
   const canBuy =
     isAuthenticated() && !isAdmin && !isOwner && car?.status === "Published";
+  // 审核状态只对卖家本人和 Admin 有意义；
+  // 买家能打开的车辆都已发布，显示 "Published" 只会增加干扰。
+  const canSeeStatus = isOwner || isAdmin;
 
   const specs = [
     { label: "Year", value: car.year },
@@ -187,21 +197,23 @@ export default function CarDetailPage() {
                 >
                   {car.title}
                 </h1>
-                <span
-                  className="shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
-                  style={{
-                    backgroundColor:
-                      car.status === "Published"
-                        ? "var(--color-success-light)"
-                        : "var(--color-warning-light)",
-                    color:
-                      car.status === "Published"
-                        ? "var(--color-success)"
-                        : "var(--color-warning)",
-                  }}
-                >
-                  {car.status}
-                </span>
+                {canSeeStatus && (
+                  <span
+                    className="shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+                    style={{
+                      backgroundColor:
+                        car.status === "Published"
+                          ? "var(--color-success-light)"
+                          : "var(--color-warning-light)",
+                      color:
+                        car.status === "Published"
+                          ? "var(--color-success)"
+                          : "var(--color-warning)",
+                    }}
+                  >
+                    {car.status}
+                  </span>
+                )}
               </div>
               <p
                 className="text-xl font-bold"

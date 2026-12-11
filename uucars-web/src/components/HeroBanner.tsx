@@ -99,7 +99,9 @@ export default function HeroBanner() {
               letterSpacing: "-0.02em",
             }}
           >
-            Find Your Perfect Car
+            {/* JSX 会删掉跨行的空白；小屏隐藏 <br> 后，没有这个空格
+                两段文字会连成 "Carin"，所以显式保留一个空格。 */}
+            Find Your Perfect Car{" "}
             <br className="hidden sm:block" />
             <em
               className="not-italic "

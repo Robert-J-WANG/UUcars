@@ -29,7 +29,7 @@ import { authApi } from "@/api";
 import NotificationBell from "./NotificationBell";
 
 export default function Layout() {
-  const { user, isAuthenticated, clearAuth } = useAuthStore();
+  const { user, isAuthenticated, isInitializing, clearAuth } = useAuthStore();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const isAdmin = user?.role === "Admin";
@@ -106,7 +106,15 @@ export default function Layout() {
 
           {/* 右侧 */}
           <div className="flex items-center gap-3">
-            {isAuthenticated() ? (
+            {/* 会话恢复期间还不知道是否已登录：先放一个和头像同样大小的占位，
+                避免先闪出 "Sign in" 再变成头像 */}
+            {isInitializing ? (
+              <div
+                className="h-9 w-9 animate-pulse rounded-full"
+                style={{ backgroundColor: "var(--color-border)" }}
+                aria-hidden="true"
+              />
+            ) : isAuthenticated() ? (
               <>
                 {/* 通知铃铛组件*/}
                 <NotificationBell />
@@ -282,7 +290,8 @@ export default function Layout() {
               <MobileNavLink to="/" onClick={() => setMobileOpen(false)} end>
                 Browse Cars
               </MobileNavLink>
-              {isAuthenticated() ? (
+              {/* 和桌面端一样：会话恢复完成前不显示登录相关入口 */}
+              {isInitializing ? null : isAuthenticated() ? (
                 <>
                   {!isAdmin && (
                     <>

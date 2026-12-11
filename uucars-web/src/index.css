@@ -3,6 +3,17 @@
 
 /* src/index.css */
 @import "tailwindcss";
+/* shadcn/ui 的 Dialog 和 DropdownMenu 使用 animate-in、fade-in-0、zoom-in-95
+   等类名实现进出场动画。这些类名由 tw-animate-css 提供；
+   只安装依赖、不在这里引入，构建出的 CSS 就没有对应规则，动画不会生效。 */
+@import "tw-animate-css";
+
+/* 这些组件把动画写成 data-open:animate-in、data-closed:animate-out。
+   Tailwind 默认把 data-open: 解释成 [data-open] 属性选择器，
+   但 Radix 打开和关闭时设置的是 data-state="open" / "closed"，
+   选择器匹配不上，动画仍然不会出现。这里把两个变体映射到 Radix 的属性。 */
+@custom-variant data-open (&[data-state="open"]);
+@custom-variant data-closed (&[data-state="closed"]);
 
 /* ─── CSS 变量：设计 Token ──────────────────── */
 /* Option B — Charcoal & Crimson                */
