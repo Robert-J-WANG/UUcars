@@ -31,11 +31,10 @@ export default function CarCard({
     >
       <article
         className={cn(
-          "rounded-[var(--radius-lg)] border overflow-hidden",
-          "bg-[var(--color-surface)]",
-          "shadow-[var(--shadow-card)] card-hover",
+          "rounded-lg border border-border overflow-hidden",
+          "bg-surface",
+          "shadow-card card-hover",
         )}
-        style={{ borderColor: "var(--color-border)" }}
       >
         {/* 图片区域：aspect-[4/3] 固定比例，宽度变化时高度等比缩放 */}
         <div className="relative aspect-[4/3] overflow-hidden">
@@ -51,12 +50,10 @@ export default function CarCard({
           ) : (
             // 无图片：lucide Car 图标做占位
             <div
-              className="flex h-full w-full items-center justify-center"
-              style={{ backgroundColor: "var(--color-border)" }}
+              className="flex h-full w-full items-center justify-center bg-border"
             >
               <CarIcon
-                className="h-16 w-16 opacity-20"
-                style={{ color: "var(--color-text-muted)" }}
+                className="h-16 w-16 opacity-20 text-text-muted"
               />
             </div>
           )}
@@ -73,8 +70,7 @@ export default function CarCard({
                 : car.brand}
             </Badge>
             <span
-              className="flex items-center gap-1 text-xs"
-              style={{ color: "var(--color-text-muted)" }}
+              className="flex items-center gap-1 text-xs text-text-muted"
             >
               <Calendar className="h-3 w-3" />
               {car.year}
@@ -84,11 +80,10 @@ export default function CarCard({
           {/* 标题 */}
           <h3
             className={cn(
-              "mb-3 line-clamp-2 text-sm font-semibold leading-snug",
-              "transition-colors duration-150 group-hover:text-[var(--color-primary)]",
+              "card-title mb-3 line-clamp-2",
+              "transition-colors duration-150 group-hover:text-primary",
               "text-nowrap overflow-hidden text-ellipsis",
             )}
-            style={{ color: "var(--color-text-primary)" }}
           >
             {/* title 使用搜索高亮 */}
             {highlightKeyword
@@ -99,11 +94,7 @@ export default function CarCard({
           {/* 价格 */}
           <div className="mb-3">
             <span
-              className="text-xl font-bold text-gradient-accent"
-              style={{
-                // color: "var(--color-primary)",
-                fontFamily: "'DM Serif Display', serif",
-              }}
+              className="text-xl font-bold text-gradient-accent font-display"
             >
               ${car.price.toLocaleString()}
             </span>
@@ -112,8 +103,7 @@ export default function CarCard({
           {/* 里程 + 发布时间 */}
           <div className="flex items-center justify-between">
             <span
-              className="flex items-center gap-1 text-xs"
-              style={{ color: "var(--color-text-secondary)" }}
+              className="flex items-center gap-1 text-xs text-text-secondary"
             >
               <Gauge className="h-3 w-3" />
               {car.mileage.toLocaleString()} km
@@ -121,8 +111,7 @@ export default function CarCard({
             {/* 发布时间：替换原来的 MileageBadge */}
             {car.createdAt && (
               <span
-                className="text-xs"
-                style={{ color: "var(--color-text-muted)" }}
+                className="text-xs text-text-muted"
               >
                 {getRelativeTime(car.createdAt)}
               </span>

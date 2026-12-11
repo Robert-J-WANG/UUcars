@@ -14,33 +14,28 @@ interface ListingCardProps {
 // ✅ 统一状态样式配置，彻底解决换行问题
 const STATUS_CONFIG: Record<
   string,
-  { label: string; color: string; bg: string }
+  { label: string; className: string }
 > = {
   Published: {
     label: "Published",
-    color: "var(--color-success)",
-    bg: "var(--color-success-light)",
+    className: "text-success bg-success-light",
   },
   PendingReview: {
     label: "Pending",
-    color: "var(--color-warning)",
-    bg: "var(--color-warning-light)",
+    className: "text-warning bg-warning-light",
   },
   // ✅ 重点：PendingReview label 改为 'Pending'，避免两个英文单词换行
   Draft: {
     label: "Draft",
-    color: "var(--color-text-secondary)",
-    bg: "var(--color-bg)",
+    className: "text-text-secondary bg-bg",
   },
   Sold: {
     label: "Sold",
-    color: "var(--color-danger)",
-    bg: "var(--color-danger-light)",
+    className: "text-danger bg-danger-light",
   },
   Deleted: {
     label: "Deleted",
-    color: "var(--color-text-muted)",
-    bg: "var(--color-border)",
+    className: "text-text-muted bg-border",
   },
 };
 
@@ -49,8 +44,7 @@ function StatusBadge({ status }: { status: string }) {
   return (
     <span
       // ✅ whitespace-nowrap + shrink-0 双重保证不换行
-      className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium"
-      style={{ color: cfg.color, backgroundColor: cfg.bg }}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${cfg.className}`}
     >
       {cfg.label}
     </span>
@@ -71,14 +65,7 @@ export default function ListingCard({
       // ✅ flex flex-col 让内容撑满，按钮区 mt-auto 沉底
       // min-h 保证无按钮的卡片和有按钮的卡片视觉高度接近
       className="block group w-full max-w-sm mx-auto p-4 border overflow-hidden
-         card-hover"
-      style={{
-        backgroundColor: "var(--color-surface)",
-        borderColor: "var(--color-border)",
-        boxShadow: "var(--shadow-card)",
-        minHeight: "176px",
-        borderRadius: "var(--radius-lg)",
-      }}
+         card-hover bg-surface border-border shadow-card rounded-lg min-h-[176px]"
     >
       {/* 车辆信息区 */}
       <div className="flex-1 space-y-2">
@@ -86,8 +73,7 @@ export default function ListingCard({
         <div className="flex items-start justify-between gap-2">
           <Link
             to={`/cars/${car.id}`}
-            className="line-clamp-2 flex-1 text-sm font-medium leading-snug transition-colors"
-            style={{ color: "var(--color-text-primary)" }}
+            className="line-clamp-2 flex-1 text-sm font-medium leading-snug transition-colors text-text-primary"
           >
             {car.title}
           </Link>
@@ -96,22 +82,18 @@ export default function ListingCard({
         </div>
 
         <p
-          className="text-lg font-bold"
-          style={{
-            color: "var(--color-accent)",
-          }}
+          className="text-lg font-bold text-accent"
         >
           ${car.price.toLocaleString()}
         </p>
-        <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+        <p className="text-xs text-text-muted">
           {car.year} · {car.mileage.toLocaleString()} km
         </p>
       </div>
 
       {/* ✅ 操作区：mt-auto 沉到底部，始终占位保持高度统一 */}
       <div
-        className="mt-4 border-t pt-3"
-        style={{ borderColor: "var(--color-border)" }}
+        className="mt-4 border-t pt-3 border-border"
       >
         {car.status === "Draft" ? (
           // Draft：Edit + Submit + Delete
@@ -144,8 +126,7 @@ export default function ListingCard({
             asChild
             variant="ghost"
             size="sm"
-            className="w-full text-xs"
-            style={{ color: "var(--color-text-muted)" }}
+            className="w-full text-xs text-text-muted"
           >
             <Link to={`/cars/${car.id}`}>View listing →</Link>
           </Button>

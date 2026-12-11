@@ -64,7 +64,7 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50">
+    <div className="flex min-h-screen items-center justify-center bg-bg">
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
           <CardTitle className="text-2xl font-bold">Reset password</CardTitle>
@@ -73,7 +73,7 @@ export default function ResetPasswordPage() {
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {serverError && (
-              <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">
+              <div className="rounded-md bg-danger-light p-3 text-sm text-danger">
                 {serverError}
               </div>
             )}
@@ -87,7 +87,7 @@ export default function ResetPasswordPage() {
                 {...register("newPassword")}
               />
               {errors.newPassword && (
-                <p className="text-sm text-red-500">
+                <p className="text-sm text-danger">
                   {errors.newPassword.message}
                 </p>
               )}
@@ -103,7 +103,7 @@ export default function ResetPasswordPage() {
               />
               {/* refine 的错误和普通字段错误一样，通过 errors 读取 */}
               {errors.confirmPassword && (
-                <p className="text-sm text-red-500">
+                <p className="text-sm text-danger">
                   {errors.confirmPassword.message}
                 </p>
               )}
@@ -113,8 +113,8 @@ export default function ResetPasswordPage() {
               {isSubmitting ? "Resetting..." : "Reset password"}
             </Button>
 
-            <p className="text-center text-sm text-gray-600">
-              <Link to="/login" className="text-blue-600 hover:underline">
+            <p className="text-center text-sm text-text-secondary">
+              <Link to="/login" className="text-accent hover:underline">
                 Back to sign in
               </Link>
             </p>

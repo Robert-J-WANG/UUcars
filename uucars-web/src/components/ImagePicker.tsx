@@ -84,7 +84,7 @@ export default function ImagePicker({ images, onChange }: ImagePickerProps) {
 
   return (
     <div className="space-y-2">
-      <h2 className="font-semibold">Images</h2>
+      <h2 className="section-title">Images</h2>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -110,9 +110,9 @@ export default function ImagePicker({ images, onChange }: ImagePickerProps) {
                 type="button"
                 onClick={() => inputRef.current?.click()}
                 className="flex h-24 w-24 flex-col items-center justify-center gap-1
-                           rounded-lg border-2 border-dashed border-gray-300
-                           text-gray-400 transition-colors
-                           hover:border-gray-400 hover:text-gray-500"
+                           rounded-md border-2 border-dashed border-border-strong
+                           text-text-muted transition-colors
+                           hover:border-text-muted hover:text-text-secondary"
               >
                 <Plus className="h-5 w-5" />
                 <span className="text-[10px]">Add</span>
@@ -131,7 +131,7 @@ export default function ImagePicker({ images, onChange }: ImagePickerProps) {
         className="hidden"
         onChange={handleFileChange}
       />
-      <p className="text-xs text-gray-500">
+      <p className="text-xs text-text-secondary">
         JPEG, PNG or WebP · Max 5 MB per image · Up to {MAX_IMAGES} images total
       </p>
     </div>

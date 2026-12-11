@@ -143,7 +143,7 @@ export default function CarForm({
           {...register("title")}
         />
         {errors.title && (
-          <p className="text-sm text-red-500">{errors.title.message}</p>
+          <p className="text-sm text-danger">{errors.title.message}</p>
         )}
       </div>
 
@@ -152,7 +152,7 @@ export default function CarForm({
           <Label htmlFor="brand">Brand</Label>
           <Input id="brand" placeholder="e.g. BMW" {...register("brand")} />
           {errors.brand && (
-            <p className="text-sm text-red-500">{errors.brand.message}</p>
+            <p className="text-sm text-danger">{errors.brand.message}</p>
           )}
         </div>
 
@@ -164,7 +164,7 @@ export default function CarForm({
             {...register("model")}
           />
           {errors.model && (
-            <p className="text-sm text-red-500">{errors.model.message}</p>
+            <p className="text-sm text-danger">{errors.model.message}</p>
           )}
         </div>
       </div>
@@ -181,7 +181,7 @@ export default function CarForm({
             {...register("year", { valueAsNumber: true })}
           />
           {errors.year && (
-            <p className="text-sm text-red-500">{errors.year.message}</p>
+            <p className="text-sm text-danger">{errors.year.message}</p>
           )}
         </div>
 
@@ -194,7 +194,7 @@ export default function CarForm({
             {...register("price", { valueAsNumber: true })}
           />
           {errors.price && (
-            <p className="text-sm text-red-500">{errors.price.message}</p>
+            <p className="text-sm text-danger">{errors.price.message}</p>
           )}
         </div>
 
@@ -207,7 +207,7 @@ export default function CarForm({
             {...register("mileage", { valueAsNumber: true })}
           />
           {errors.mileage && (
-            <p className="text-sm text-red-500">{errors.mileage.message}</p>
+            <p className="text-sm text-danger">{errors.mileage.message}</p>
           )}
         </div>
       </div>
@@ -218,12 +218,14 @@ export default function CarForm({
           id="description"
           rows={4}
           placeholder="Describe the car's condition, features, history..."
-          className="w-full rounded-md border px-3 py-2 text-sm
-                     focus:outline-none focus:ring-2 focus:ring-blue-500"
+          // 与 ui/input.tsx 的边框、背景和焦点样式保持一致
+          className="w-full rounded-md border border-border-strong bg-surface px-3.5 py-2 text-sm text-text-primary
+                     placeholder:text-text-muted focus-visible:border-primary focus-visible:outline-none
+                     focus-visible:ring-2 focus-visible:ring-primary"
           {...register("description")}
         />
         {errors.description && (
-          <p className="text-sm text-red-500">{errors.description.message}</p>
+          <p className="text-sm text-danger">{errors.description.message}</p>
         )}
       </div>
 

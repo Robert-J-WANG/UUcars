@@ -48,7 +48,7 @@ export default function HeroBanner() {
   };
 
   return (
-    <div className="relative -mx-4 overflow-hidden sm:mx-0 sm:rounded-2xl ">
+    <div className="relative -mx-4 overflow-hidden sm:mx-0 sm:rounded-xl">
       {/* ── 第一层：背景图片 ── */}
       <img
         src={heroBg}
@@ -56,36 +56,23 @@ export default function HeroBanner() {
         aria-hidden="true"
         loading="eager"
         fetchPriority="high"
-        className="absolute inset-0 h-full w-full object-cover"
-        // object-position 控制图片焦点，根据图片内容调整
-        // 比如人物在右侧就用 "right center"
-        style={{ objectPosition: "center center" }}
+        // object-center 控制图片焦点，根据图片内容调整
+        // 比如人物在右侧就用 object-right
+        className="absolute inset-0 h-full w-full object-cover object-center"
       />
 
       {/* ── 第二层：蒙层 ──
           用原来的渐变背景色作为蒙层，opacity 控制透明度
           opacity 越高图片越暗/越被遮住；越低图片越清晰
-          这里设 0.72，让图片隐约可见但文字对比度仍然足够  */}
-      <div
-        className="absolute inset-0"
-        style={{
-          background:
-            "linear-gradient(135deg, var(--color-primary) 0%,  var(--color-primary-light) 100%)",
-          opacity: 0.5,
-        }}
-      />
+          这里设 0.5，让图片隐约可见但文字对比度仍然足够  */}
+      <div className="absolute inset-0 bg-linear-135 from-primary to-primary-light opacity-50" />
 
       {/* ── 第四层：内容（文字 / 搜索框 / 标签） ── */}
-      <div className="relative px-4 py-14 text-[var(--color-text-inverse)]">
+      <div className="relative px-4 py-14 text-text-inverse">
         <div className="mx-auto max-w-2xl text-center">
           {/* 小标签 */}
           <div
-            className="mb-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium"
-            style={{
-              borderColor: "rgba(255,255,255,0.25)",
-              backgroundColor: "rgba(255,255,255,0.12)",
-              color: "rgba(255,255,255,0.9)",
-            }}
+            className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-3 py-1 text-xs font-medium text-white/90"
           >
             <span>↗</span>
             New Zealand's trusted car marketplace
@@ -94,26 +81,20 @@ export default function HeroBanner() {
           {/* 主标题 */}
           <h1
             className="mb-3 text-3xl leading-tight sm:text-4xl"
-            style={{
-              fontFamily: "'DM Serif Display', serif",
-              letterSpacing: "-0.02em",
-            }}
           >
             {/* JSX 会删掉跨行的空白；小屏隐藏 <br> 后，没有这个空格
                 两段文字会连成 "Carin"，所以显式保留一个空格。 */}
             Find Your Perfect Car{" "}
             <br className="hidden sm:block" />
             <em
-              className="not-italic "
-              style={{ color: "var(--color-accent-hover)" }}
+              className="not-italic text-accent-hover"
             >
               in New Zealand
             </em>
           </h1>
 
           <p
-            className="mb-8 text-base sm:text-lg"
-            style={{ color: "rgba(255,255,255,0.85)" }}
+            className="mb-8 text-base text-white/85 sm:text-lg"
           >
             Browse quality pre-owned vehicles from trusted sellers across NZ.
             Simple, secure, and transparent.
@@ -122,24 +103,18 @@ export default function HeroBanner() {
           {/* 搜索框 */}
           <form onSubmit={handleSearch} className="mx-auto max-w-xl">
             <div
-              className="flex overflow-hidden rounded-[var(--radius-xl)] p-1.5"
-              style={{
-                backgroundColor: "rgba(255,255,255,0.95)",
-                boxShadow: "0 8px 32px rgba(15, 76, 117, 0.35)",
-              }}
+              className="flex overflow-hidden rounded-xl bg-white/95 p-1.5 shadow-lg"
             >
               <div className="flex flex-1 items-center gap-2 px-3">
                 <Search
-                  className="h-4 w-4 shrink-0"
-                  style={{ color: "var(--color-text-muted)" }}
+                  className="h-4 w-4 shrink-0 text-text-muted"
                 />
                 <input
                   type="text"
                   placeholder="Search by brand..."
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  className="flex-1 bg-transparent text-sm outline-none placeholder:opacity-60"
-                  style={{ color: "var(--color-text-primary)" }}
+                  className="flex-1 bg-transparent text-sm outline-none placeholder:opacity-60 text-text-primary"
                 />
                 {input && (
                   <button
@@ -148,8 +123,7 @@ export default function HeroBanner() {
                     className="shrink-0 opacity-40 hover:opacity-70 transition-opacity"
                   >
                     <X
-                      className="h-3.5 w-3.5"
-                      style={{ color: "var(--color-text-muted)" }}
+                      className="h-3.5 w-3.5 text-text-muted"
                     />
                   </button>
                 )}
@@ -157,7 +131,7 @@ export default function HeroBanner() {
               <Button
                 type="submit"
                 size="sm"
-                className="shrink-0 rounded-[var(--radius-lg)]"
+                className="shrink-0 rounded-lg"
               >
                 Search
               </Button>
@@ -172,17 +146,11 @@ export default function HeroBanner() {
                 <button
                   key={brand}
                   onClick={() => handleBrandTag(brand)}
-                  className="rounded-full px-3 py-1 text-xs font-medium transition-all duration-150 hover:scale-105"
-                  style={{
-                    backgroundColor: isActive
-                      ? "rgba(255,255,255,0.92)"
-                      : "rgba(255,255,255,0.15)",
-                    color: isActive
-                      ? "var(--color-primary)"
-                      : "rgba(255,255,255,0.9)",
-                    border: "1px solid rgba(255,255,255,0.2)",
-                    fontWeight: isActive ? 600 : 500,
-                  }}
+                  className={`rounded-full border border-white/20 px-3 py-1 text-xs transition-all duration-150 hover:scale-105 ${
+                    isActive
+                      ? "bg-white/92 font-semibold text-primary"
+                      : "bg-white/15 font-medium text-white/90"
+                  }`}
                 >
                   {brand}
                 </button>

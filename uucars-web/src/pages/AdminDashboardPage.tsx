@@ -163,12 +163,7 @@ function AdminDashboardPage() {
       {/* Stats Error */}
       {statsError && (
         <div
-          className="rounded-[var(--radius-lg)] border px-6 py-10 text-center text-sm"
-          style={{
-            color: "var(--color-danger)",
-            borderColor: "var(--color-border)",
-            backgroundColor: "var(--color-surface)",
-          }}
+          className="rounded-lg border px-6 py-10 text-center text-sm text-danger border-border bg-surface"
         >
           Failed to load dashboard statistics. Please try again.
         </div>
@@ -187,26 +182,20 @@ function AdminDashboardPage() {
                   <CardContent className="flex items-center justify-between pt-5">
                     <div>
                       <p
-                        className="text-sm"
-                        style={{ color: "var(--color-text-secondary)" }}
+                        className="text-sm text-text-secondary"
                       >
                         {item.title}
                       </p>
 
                       <p
-                        className="mt-2 text-2xl font-semibold"
-                        style={{ color: "var(--color-text-primary)" }}
+                        className="mt-2 text-2xl font-semibold text-text-primary"
                       >
                         {item.value}
                       </p>
                     </div>
 
                     <div
-                      className="flex h-11 w-11 items-center justify-center rounded-full"
-                      style={{
-                        color: "var(--color-accent)",
-                        backgroundColor: "var(--color-accent-light)",
-                      }}
+                      className="flex h-11 w-11 items-center justify-center rounded-full text-accent bg-accent-light"
                     >
                       <Icon className="h-5 w-5" aria-hidden="true" />
                     </div>
@@ -376,8 +365,7 @@ function AdminDashboardPage() {
             <CardContent>
               {brandChartData.length === 0 ? (
                 <p
-                  className="py-16 text-center text-sm"
-                  style={{ color: "var(--color-text-secondary)" }}
+                  className="py-16 text-center text-sm text-text-secondary"
                 >
                   No brand data available.
                 </p>
@@ -441,8 +429,7 @@ function AdminDashboardPage() {
           {/* Audit Error */}
           {auditLogsError && (
             <div
-              className="py-10 text-center text-sm"
-              style={{ color: "var(--color-danger)" }}
+              className="py-10 text-center text-sm text-danger"
             >
               Failed to load audit logs. Please try again.
             </div>

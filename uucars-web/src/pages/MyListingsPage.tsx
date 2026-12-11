@@ -67,7 +67,7 @@ export default function MyListingsPage() {
     <div className="space-y-6">
       {/* 顶部统计 + 新建按钮 */}
       <div className="flex items-center justify-between">
-        <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+        <p className="text-sm text-text-muted">
           {data.totalCount} listing{data.totalCount !== 1 ? "s" : ""}
         </p>
         <Button
@@ -106,8 +106,7 @@ export default function MyListingsPage() {
             ← Prev
           </Button>
           <span
-            className="text-sm"
-            style={{ color: "var(--color-text-secondary)" }}
+            className="text-sm text-text-secondary"
           >
             {page} / {data.totalPages}
           </span>

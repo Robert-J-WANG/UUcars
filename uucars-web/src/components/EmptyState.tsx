@@ -25,26 +25,23 @@ export default function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-[var(--radius-xl)]",
-        "border-2 border-dashed px-6 py-16 text-center",
+        "flex flex-col items-center justify-center rounded-xl",
+        "border-2 border-dashed border-border-strong px-6 py-16 text-center",
         className,
       )}
-      style={{ borderColor: "var(--color-border-strong)" }}
     >
       {/* 图标容器 */}
       {icon && (
         <div
-          className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl"
-          style={{ backgroundColor: "var(--color-primary-light)" }}
+          className="mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-primary-light"
         >
-          <div style={{ color: "var(--color-primary)" }}>{icon}</div>
+          <div className="text-primary">{icon}</div>
         </div>
       )}
 
       {/* 标题 */}
       <h3
-        className="mb-2 text-base font-semibold"
-        style={{ color: "var(--color-text-primary)" }}
+        className="card-title mb-2"
       >
         {title}
       </h3>
@@ -52,8 +49,7 @@ export default function EmptyState({
       {/* 描述 */}
       {description && (
         <p
-          className="mb-6 max-w-xs text-sm leading-relaxed"
-          style={{ color: "var(--color-text-secondary)" }}
+          className="mb-6 max-w-xs text-sm leading-relaxed text-text-secondary"
         >
           {description}
         </p>

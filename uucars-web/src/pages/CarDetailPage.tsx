@@ -159,7 +159,7 @@ export default function CarDetailPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
         {/* ══════════════════════════════════════
             左栏：图片画廊（55%）
@@ -179,47 +179,30 @@ export default function CarDetailPage() {
         ══════════════════════════════════════ */}
         <div className="flex-1 lg:sticky lg:top-24">
           <div
-            className="rounded-[var(--radius-xl)] border p-6 space-y-5"
-            style={{
-              backgroundColor: "var(--color-surface)",
-              borderColor: "var(--color-border)",
-              boxShadow: "var(--shadow-md)",
-            }}
+            className="rounded-xl border p-6 space-y-5 bg-surface border-border shadow-md"
           >
             {/* ── 标题 + 状态 + 价格 ── */}
             <div>
               <div className="mb-1 flex items-start justify-between gap-3">
                 <h1
-                  className="text-lg "
-                  style={{
-                    color: "var(--color-text-primary)",
-                  }}
+                  className="page-title"
                 >
                   {car.title}
                 </h1>
                 {canSeeStatus && (
                   <span
-                    className="shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
-                    style={{
-                      backgroundColor:
-                        car.status === "Published"
-                          ? "var(--color-success-light)"
-                          : "var(--color-warning-light)",
-                      color:
-                        car.status === "Published"
-                          ? "var(--color-success)"
-                          : "var(--color-warning)",
-                    }}
+                    className={`shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      car.status === "Published"
+                        ? "bg-success-light text-success"
+                        : "bg-warning-light text-warning"
+                    }`}
                   >
                     {car.status}
                   </span>
                 )}
               </div>
               <p
-                className="text-xl font-bold"
-                style={{
-                  color: "var(--color-accent)",
-                }}
+                className="text-xl font-bold text-accent"
               >
                 ${car.price.toLocaleString()}
               </p>
@@ -227,23 +210,17 @@ export default function CarDetailPage() {
 
             {/* ── 规格（原来在左栏底部，移到右栏） ── */}
             <div
-              className="grid grid-cols-2 gap-3 rounded-[var(--radius-lg)] p-4"
-              style={{
-                backgroundColor: "var(--color-bg)",
-                border: "1px solid var(--color-border)",
-              }}
+              className="grid grid-cols-2 gap-3 rounded-lg p-4 bg-bg border border-border"
             >
               {specs.map((item) => (
                 <div key={item.label}>
                   <p
-                    className="text-xs uppercase tracking-wide"
-                    style={{ color: "var(--color-text-muted)" }}
+                    className="text-xs uppercase tracking-wide text-text-muted"
                   >
                     {item.label}
                   </p>
                   <p
-                    className="mt-0.5 text-sm font-semibold"
-                    style={{ color: "var(--color-text-primary)" }}
+                    className="mt-0.5 text-sm font-semibold text-text-primary"
                   >
                     {item.value}
                   </p>
@@ -254,21 +231,15 @@ export default function CarDetailPage() {
             {/* ── 描述（原来在左栏底部，移到右栏） ── */}
             {car.description && (
               <div
-                className="rounded-[var(--radius-lg)] p-4"
-                style={{
-                  backgroundColor: "var(--color-bg)",
-                  border: "1px solid var(--color-border)",
-                }}
+                className="rounded-lg p-4 bg-bg border border-border"
               >
                 <p
-                  className="mb-1.5 text-xs font-semibold uppercase tracking-wide"
-                  style={{ color: "var(--color-text-muted)" }}
+                  className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-text-muted"
                 >
                   Description
                 </p>
                 <p
-                  className="whitespace-pre-line text-sm leading-relaxed"
-                  style={{ color: "var(--color-text-secondary)" }}
+                  className="whitespace-pre-line text-sm leading-relaxed text-text-secondary"
                 >
                   {car.description}
                 </p>
@@ -277,21 +248,15 @@ export default function CarDetailPage() {
 
             {/* ── 卖家信息 ── */}
             <div
-              className="rounded-[var(--radius-md)] p-3"
-              style={{
-                backgroundColor: "var(--color-bg)",
-                border: "1px solid var(--color-border)",
-              }}
+              className="rounded-md p-3 bg-bg border border-border"
             >
               <p
-                className="mb-0.5 text-xs uppercase tracking-wide"
-                style={{ color: "var(--color-text-muted)" }}
+                className="mb-0.5 text-xs uppercase tracking-wide text-text-muted"
               >
                 Listed by
               </p>
               <p
-                className="font-semibold text-sm"
-                style={{ color: "var(--color-text-primary)" }}
+                className="font-semibold text-sm text-text-primary"
               >
                 {car.sellerUsername}
               </p>
@@ -299,11 +264,7 @@ export default function CarDetailPage() {
 
             {/* ── 操作按钮 ── */}
             <div
-              className="space-y-2 border-t pt-4"
-              style={{
-                borderColor: "var(--color-border)",
-                color: "var(--color-text-inverse)",
-              }}
+              className="space-y-2 border-t pt-4 border-border text-text-inverse"
             >
               {!isAuthenticated() && (
                 <Button asChild className="w-full" variant="default" size="lg">
@@ -362,19 +323,14 @@ export default function CarDetailPage() {
 
       {/* ── 下单确认弹窗 ── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent
-          style={{
-            background: "var(--color-surface)",
-          }}
-        >
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Confirm Purchase</DialogTitle>
             <DialogDescription>
               You are about to purchase{" "}
               <span className="font-semibold">{car.title}</span> for{" "}
               <span
-                className="font-semibold"
-                style={{ color: "var(--color-accent)" }}
+                className="font-semibold text-accent"
               >
                 ${car.price.toLocaleString()}
               </span>

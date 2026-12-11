@@ -25,11 +25,10 @@ export default function CarCardHorizontal({
     <Link to={`/cars/${car.id}`} className="block group">
       <article
         className={cn(
-          "flex rounded-[var(--radius-lg)] border overflow-hidden",
-          "bg-[var(--color-surface)] shadow-[var(--shadow-card)] card-hover",
+          "flex rounded-lg border border-border overflow-hidden",
+          "bg-surface shadow-card card-hover",
           "h-72",
         )}
-        style={{ borderColor: "var(--color-border)" }}
       >
         {/* 左侧图片区域
             h-full 撑满卡片高度，aspect-[4/3] 由高度反推宽度
@@ -47,12 +46,10 @@ export default function CarCardHorizontal({
           ) : (
             // 无图片：与 CarCard 一致的占位样式
             <div
-              className="flex h-full w-full items-center justify-center"
-              style={{ backgroundColor: "var(--color-border)" }}
+              className="flex h-full w-full items-center justify-center bg-border"
             >
               <CarIcon
-                className="h-10 w-10 opacity-20"
-                style={{ color: "var(--color-text-muted)" }}
+                className="h-10 w-10 opacity-20 text-text-muted"
               />
             </div>
           )}
@@ -67,8 +64,7 @@ export default function CarCardHorizontal({
                 {car.brand}
               </Badge>
               <span
-                className="flex items-center gap-1 text-xs"
-                style={{ color: "var(--color-text-muted)" }}
+                className="flex items-center gap-1 text-xs text-text-muted"
               >
                 <Calendar className="h-3 w-3" />
                 {car.year}
@@ -76,10 +72,9 @@ export default function CarCardHorizontal({
             </div>
             <h3
               className={cn(
-                "line-clamp-2 text-sm font-semibold leading-snug",
-                "transition-colors duration-150 group-hover:text-[var(--color-primary)]",
+                "card-title line-clamp-2",
+                "transition-colors duration-150 group-hover:text-primary",
               )}
-              style={{ color: "var(--color-text-primary)" }}
             >
               {car.title}
             </h3>
@@ -88,26 +83,20 @@ export default function CarCardHorizontal({
           {/* 下：价格 + 里程 + 发布时间 */}
           <div>
             <span
-              className="block text-lg font-bold"
-              style={{
-                color: "var(--color-accent)",
-                fontFamily: "'DM Serif Display', serif",
-              }}
+              className="block text-lg font-bold text-accent font-display"
             >
               ${car.price.toLocaleString()}
             </span>
             <div className="mt-1 flex items-center justify-between">
               <span
-                className="flex items-center gap-1 text-xs"
-                style={{ color: "var(--color-text-secondary)" }}
+                className="flex items-center gap-1 text-xs text-text-secondary"
               >
                 <Gauge className="h-3 w-3" />
                 {car.mileage.toLocaleString()} km
               </span>
               {car.createdAt && (
                 <span
-                  className="text-xs"
-                  style={{ color: "var(--color-text-muted)" }}
+                  className="text-xs text-text-muted"
                 >
                   {getRelativeTime(car.createdAt)}
                 </span>

@@ -31,17 +31,10 @@ export default function LoadingState({ delayed = false }: LoadingStateProps) {
     <div className="flex justify-center py-8">
       <div
         role="status"
-        className="flex items-center gap-3 rounded-[var(--radius-lg)] border px-5 py-3"
-        style={{
-          backgroundColor: "var(--color-surface)",
-          borderColor: "var(--color-border)",
-          boxShadow: "var(--shadow-sm)",
-          color: "var(--color-text-primary)",
-        }}
+        className="flex items-center gap-3 rounded-lg border px-5 py-3 bg-surface border-border shadow-sm text-text-primary"
       >
         <Loader2
-          className="h-5 w-5 shrink-0 animate-spin"
-          style={{ color: "var(--color-accent)" }}
+          className="h-5 w-5 shrink-0 animate-spin text-accent"
           aria-hidden="true"
         />
         <span>

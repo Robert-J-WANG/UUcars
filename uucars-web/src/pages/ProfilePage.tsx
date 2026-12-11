@@ -17,29 +17,24 @@ export default function ProfilePage() {
       {/* 页头 */}
       <div className="flex items-center gap-4">
         <div
-          className="flex h-14 w-14 items-center justify-center rounded-2xl text-xl font-bold text-white"
-          style={{ backgroundColor: "var(--color-primary)" }}
+          className="flex h-14 w-14 items-center justify-center rounded-lg text-xl font-bold text-white bg-primary"
         >
           {user?.username?.charAt(0).toUpperCase()}
         </div>
         <div>
           <h1
-            className="text-2xl"
-            style={{
-              color: "var(--color-text-primary)",
-              fontFamily: "'DM Serif Display', serif",
-            }}
+            className="page-title"
           >
             {user?.username}
           </h1>
-          <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+          <p className="text-sm text-text-muted">
             {user?.email}
           </p>
         </div>
       </div>
 
       {/* 标签栏 */}
-      <div className="border-b" style={{ borderColor: "var(--color-border)" }}>
+      <div className="border-b border-border">
         <nav className="flex gap-1">
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -48,18 +43,13 @@ export default function ProfilePage() {
                 key={tab.to}
                 to={tab.to}
                 className={({ isActive }) =>
-                  isActive
-                    ? "flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-sm font-semibold"
-                    : "flex items-center gap-1.5 px-4 py-2.5 text-sm transition-colors"
+                  // -mb-px：选中时的下边框盖住父级 tab 栏的 border-b，视觉上无缝衔接
+                  `-mb-px flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-sm transition-colors duration-150 ${
+                    isActive
+                      ? "border-primary font-semibold text-primary"
+                      : "border-transparent font-medium text-text-secondary hover:text-text-primary"
+                  }`
                 }
-                style={({ isActive }) => ({
-                  color: isActive
-                    ? "var(--color-primary)"
-                    : "var(--color-text-secondary)",
-                  borderColor: isActive
-                    ? "var(--color-primary)"
-                    : "transparent",
-                })}
               >
                 <Icon className="h-3.5 w-3.5" />
                 {tab.label}

@@ -8,11 +8,7 @@ import sellerImg from "@/assets/seller-banner.jpg";
 export default function SellerBanner() {
   return (
     <div
-      className="overflow-hidden rounded-[var(--radius-xl)] flex flex-col sm:flex-row"
-      style={{
-        border: "1px solid var(--color-border)",
-        backgroundColor: "var(--color-accent-light)",
-      }}
+      className="overflow-hidden rounded-xl flex flex-col sm:flex-row bg-accent-light border border-border"
     >
       {/* ── 左侧：图片 ──
           固定高度，图片用 object-cover 填满，不变形
@@ -23,9 +19,8 @@ export default function SellerBanner() {
           alt="Sell your car"
           loading="lazy"
           fetchPriority="low"
-          className="h-full w-full object-cover"
           // 高度撑满右侧内容区，由右侧 padding 决定
-          style={{ minHeight: "200px" }}
+          className="h-full min-h-[200px] w-full object-cover"
         />
       </div>
 
@@ -36,17 +31,12 @@ export default function SellerBanner() {
       <div className="flex flex-col justify-center gap-8 px-8 py-8">
         <div>
           <h2
-            className="text-2xl font-bold mb-2"
-            style={{
-              color: "var(--color-text-primary)",
-              fontFamily: "'DM Serif Display', serif",
-            }}
+            className="text-2xl font-bold mb-2 text-text-primary font-display"
           >
             Selling your car? List it on UUcars.
           </h2>
           <p
-            className="text-sm leading-relaxed"
-            style={{ color: "var(--color-text-secondary)" }}
+            className="text-sm leading-relaxed text-text-secondary"
           >
             Add the details and photos, save a draft whenever you need to, and
             submit when you are ready. Every listing is reviewed before it goes
@@ -62,12 +52,10 @@ export default function SellerBanner() {
           ].map(({ icon: Icon, text }) => (
             <span
               key={text}
-              className="flex items-center gap-1.5 text-sm font-medium"
-              style={{ color: "var(--color-text-secondary)" }}
+              className="flex items-center gap-1.5 text-sm font-medium text-text-secondary"
             >
               <Icon
-                className="h-4 w-4"
-                style={{ color: "var(--color-success)" }}
+                className="h-4 w-4 text-success"
               />
               {text}
             </span>
@@ -79,11 +67,7 @@ export default function SellerBanner() {
         <div>
           <Link
             to="/cars/new"
-            className="inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold transition-all duration-150 hover:gap-3 bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)]"
-            style={{
-              // backgroundColor: "var(--color-accent)",
-              color: "var(--color-text-inverse)",
-            }}
+            className="inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold transition-all duration-150 hover:gap-3 bg-accent text-text-inverse hover:bg-accent-hover"
           >
             Start a listing
             <ArrowRight className="h-4 w-4" />

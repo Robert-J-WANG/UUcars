@@ -39,14 +39,9 @@ export default function LatestCarousel() {
     <section className="space-y-4">
       {/* 标题行 */}
       <div className="flex items-center justify-between">
-        <h1
-          className="text-lg"
-          style={{
-            color: "var(--color-text-primary)",
-          }}
-        >
+        <h2 className="section-title">
           Latest Listings
-        </h1>
+        </h2>
 
         {/* 左右箭头 */}
         <div className="flex items-center gap-2">
@@ -54,9 +49,8 @@ export default function LatestCarousel() {
             onClick={() => emblaApi?.scrollPrev()}
             aria-label="Previous"
             className="flex h-8 w-8 items-center justify-center rounded-full border
-                       border-[var(--color-border-strong)] transition-all duration-150
-                       hover:border-[var(--color-primary)] hover:bg-[var(--color-primary-light)]"
-            style={{ color: "var(--color-text-secondary)" }}
+                       border-border-strong transition-all duration-150
+                       hover:border-primary hover:bg-primary-light text-text-secondary"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -64,9 +58,8 @@ export default function LatestCarousel() {
             onClick={() => emblaApi?.scrollNext()}
             aria-label="Next"
             className="flex h-8 w-8 items-center justify-center rounded-full border
-                       border-[var(--color-border-strong)] transition-all duration-150
-                       hover:border-[var(--color-primary)] hover:bg-[var(--color-primary-light)]"
-            style={{ color: "var(--color-text-secondary)" }}
+                       border-border-strong transition-all duration-150
+                       hover:border-primary hover:bg-primary-light text-text-secondary"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -95,14 +88,9 @@ export default function LatestCarousel() {
             key={i}
             onClick={() => emblaApi?.scrollTo(i)}
             aria-label={`Slide ${i + 1}`}
-            className="h-1.5 rounded-full transition-all duration-200"
-            style={{
-              width: i === selectedIndex ? "20px" : "6px",
-              backgroundColor:
-                i === selectedIndex
-                  ? "var(--color-primary)"
-                  : "var(--color-border-strong)",
-            }}
+            className={`h-1.5 rounded-full transition-all duration-200 ${
+              i === selectedIndex ? "w-5 bg-primary" : "w-1.5 bg-border-strong"
+            }`}
           />
         ))}
       </div>

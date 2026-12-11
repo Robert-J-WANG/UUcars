@@ -34,8 +34,7 @@ export default function MyFavoritesPage() {
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
-            className="h-28 animate-pulse rounded-[var(--radius-lg)]"
-            style={{ backgroundColor: "var(--color-border)" }}
+            className="h-28 animate-pulse rounded-lg bg-border"
           />
         ))}
       </div>
@@ -56,7 +55,7 @@ export default function MyFavoritesPage() {
 
   return (
     <div className="space-y-6">
-      <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+      <p className="text-sm text-text-muted">
         {data.totalCount} saved car{data.totalCount !== 1 ? "s" : ""}
       </p>
 
@@ -64,42 +63,31 @@ export default function MyFavoritesPage() {
         {data.items.map((item) => (
           <div
             key={item.carId}
-            className="flex flex-col justify-between rounded-[var(--radius-lg)] border p-4 space-y-3"
-            style={{
-              backgroundColor: "var(--color-surface)",
-              borderColor: "var(--color-border)",
-              boxShadow: "var(--shadow-card)",
-            }}
+            className="flex flex-col justify-between rounded-lg border p-4 space-y-3 bg-surface border-border shadow-card"
           >
             <Link to={`/cars/${item.carId}`} className="space-y-1 group">
               <p
-                className="font-medium text-sm leading-snug transition-colors group-hover:text-[var(--color-primary)]"
-                style={{ color: "var(--color-text-primary)" }}
+                className="font-medium text-sm leading-snug transition-colors group-hover:text-primary text-text-primary"
               >
                 {item.car?.title ?? `Car #${item.carId}`}
               </p>
               {item.car && (
                 <p
-                  className="text-lg font-bold"
-                  style={{
-                    color: "var(--color-accent)",
-                  }}
+                  className="text-lg font-bold text-accent"
                 >
                   ${item.car.price.toLocaleString()}
                 </p>
               )}
               {item.car && (
                 <p
-                  className="text-xs"
-                  style={{ color: "var(--color-text-muted)" }}
+                  className="text-xs text-text-muted"
                 >
                   {item.car.year} · {item.car.mileage?.toLocaleString()} km
                 </p>
               )}
             </Link>
             <div
-              className="flex gap-2 border-t pt-3"
-              style={{ borderColor: "var(--color-border)" }}
+              className="flex gap-2 border-t pt-3 border-border"
             >
               <Button
                 asChild
@@ -114,7 +102,7 @@ export default function MyFavoritesPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-[var(--color-danger)] hover:bg-[var(--color-danger-light)] hover:text-[var(--color-danger)]"
+                className="text-danger hover:bg-danger-light hover:text-danger"
                 onClick={() => removeMutation.mutate(item.carId)}
                 disabled={removeMutation.isPending}
               >
@@ -136,8 +124,7 @@ export default function MyFavoritesPage() {
             ← Prev
           </Button>
           <span
-            className="text-sm"
-            style={{ color: "var(--color-text-secondary)" }}
+            className="text-sm text-text-secondary"
           >
             {page} / {data.totalPages}
           </span>

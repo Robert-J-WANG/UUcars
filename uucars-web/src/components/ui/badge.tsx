@@ -8,19 +8,19 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "border-transparent bg-[var(--color-primary)] text-white",
+        default: "border-transparent bg-primary text-white",
         secondary:
-          "border-transparent bg-[var(--color-primary-light)] text-[var(--color-primary)] border-[var(--color-primary-light)]",
+          "border-transparent bg-primary-light text-primary border-primary-light",
         accent:
-          "border-transparent bg-[var(--color-accent-light)] text-[var(--color-accent-hover)]",
+          "border-transparent bg-accent-light text-accent-hover",
         outline:
-          "border-[var(--color-border-strong)] text-[var(--color-text-secondary)] bg-transparent",
+          "border-border-strong text-text-secondary bg-transparent",
         success:
-          "border-transparent bg-[var(--color-success-light)] text-[var(--color-success)]",
+          "border-transparent bg-success-light text-success",
         destructive:
-          "border-transparent bg-[var(--color-danger-light)] text-[var(--color-danger)]",
+          "border-transparent bg-danger-light text-danger",
         warning:
-          "border-transparent bg-[var(--color-warning-light)] text-[var(--color-warning)]",
+          "border-transparent bg-warning-light text-warning",
       },
     },
     defaultVariants: {

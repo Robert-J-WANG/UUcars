@@ -41,7 +41,7 @@ export default function ForgotPasswordPage() {
 
   if (isSuccess) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+      <div className="flex min-h-screen items-center justify-center bg-bg">
         <Card className="w-full max-w-md">
           <CardHeader>
             <CardTitle>Check your email</CardTitle>
@@ -61,7 +61,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50">
+    <div className="flex min-h-screen items-center justify-center bg-bg">
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
           <CardTitle className="text-2xl font-bold">Forgot password</CardTitle>
@@ -80,7 +80,7 @@ export default function ForgotPasswordPage() {
                 {...register("email")}
               />
               {errors.email && (
-                <p className="text-sm text-red-500">{errors.email.message}</p>
+                <p className="text-sm text-danger">{errors.email.message}</p>
               )}
             </div>
 
@@ -88,8 +88,8 @@ export default function ForgotPasswordPage() {
               {isSubmitting ? "Sending..." : "Send reset link"}
             </Button>
 
-            <p className="text-center text-sm text-gray-600">
-              <Link to="/login" className="text-blue-600 hover:underline">
+            <p className="text-center text-sm text-text-secondary">
+              <Link to="/login" className="text-accent hover:underline">
                 Back to sign in
               </Link>
             </p>

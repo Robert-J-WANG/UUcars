@@ -35,18 +35,13 @@ function CarFilters() {
   return (
     // 横向布局：所有过滤项一行排列，小屏时自动换行
     <div
-      className="flex flex-wrap items-end gap-4 rounded-[var(--radius-lg)] border p-4 pb-8 mb-8"
-      style={{
-        borderColor: "var(--color-border)",
-        backgroundColor: "var(--color-surface)",
-      }}
+      className="flex flex-wrap items-end gap-4 rounded-lg border p-4 pb-8 mb-8 border-border bg-surface"
     >
       {/* 品牌搜索 */}
       <div className="flex flex-col gap-1 min-w-[160px] flex-1">
         <Label
           htmlFor="brand"
-          className="text-xs"
-          style={{ color: "var(--color-text-secondary)" }}
+          className="text-xs text-text-secondary"
         >
           Brand
         </Label>
@@ -62,8 +57,7 @@ function CarFilters() {
       <div className="flex flex-col gap-1 min-w-[100px] flex-1">
         <Label
           htmlFor="minPrice"
-          className="text-xs"
-          style={{ color: "var(--color-text-secondary)" }}
+          className="text-xs text-text-secondary"
         >
           Min Price
         </Label>
@@ -80,8 +74,7 @@ function CarFilters() {
       <div className="flex flex-col gap-1 min-w-[100px] flex-1">
         <Label
           htmlFor="maxPrice"
-          className="text-xs"
-          style={{ color: "var(--color-text-secondary)" }}
+          className="text-xs text-text-secondary"
         >
           Max Price
         </Label>
@@ -99,8 +92,7 @@ function CarFilters() {
       <div className="flex flex-col gap-1 min-w-[100px] flex-1">
         <Label
           htmlFor="minYear"
-          className="text-xs"
-          style={{ color: "var(--color-text-secondary)" }}
+          className="text-xs text-text-secondary"
         >
           Min Year
         </Label>
@@ -117,8 +109,7 @@ function CarFilters() {
       <div className="flex flex-col gap-1 min-w-[100px] flex-1">
         <Label
           htmlFor="maxYear"
-          className="text-xs"
-          style={{ color: "var(--color-text-secondary)" }}
+          className="text-xs text-text-secondary"
         >
           Max Year
         </Label>
@@ -136,8 +127,7 @@ function CarFilters() {
         <Button
           variant="outline"
           onClick={clearFilters}
-          className="flex items-center gap-1.5 self-end"
-          style={{ color: "var(--color-text-secondary)" }}
+          className="flex items-center gap-1.5 self-end text-text-secondary"
         >
           <X className="h-3.5 w-3.5" />
           Clear

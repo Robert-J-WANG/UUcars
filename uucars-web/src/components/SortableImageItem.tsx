@@ -48,12 +48,12 @@ function SortableImageItem({
       <img
         src={image.imageUrl}
         alt="Car"
-        className="h-24 w-24 rounded-lg object-cover"
+        className="h-24 w-24 rounded-md object-cover"
       />
 
       {/* 悬浮遮罩：只在鼠标移入时显现，提示"这里可以拖动"；
           pointer-events-none 避免挡住下面删除按钮的点击 */}
-      <div className="pointer-events-none absolute inset-0 rounded-lg bg-black/0 transition-colors group-hover:bg-black/20" />
+      <div className="pointer-events-none absolute inset-0 rounded-md bg-black/0 transition-colors group-hover:bg-black/20" />
 
       {/* 删除按钮：onPointerDown 阻止冒泡，保证按下这个按钮永远不会被
           外层的拖拽感知捕获，不管按下后有没有轻微位移 */}
@@ -65,8 +65,8 @@ function SortableImageItem({
         disabled={isDeleting}
         className="absolute -right-2 -top-2 flex h-5 w-5
                            items-center justify-center rounded-full
-                           bg-red-500 text-xs text-white
-                           hover:bg-red-600 cursor-pointer"
+                           bg-danger text-xs text-white
+                           hover:bg-danger/90 cursor-pointer"
       >
         ×
       </button>

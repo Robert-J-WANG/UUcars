@@ -43,7 +43,7 @@ export default function VerifyEmailPage() {
     verify();
   }, [searchParams]);
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50">
+    <div className="flex min-h-screen items-center justify-center bg-bg">
       <Card className="w-full max-w-md">
         {status === "loading" && (
           <CardHeader>
@@ -78,7 +78,7 @@ export default function VerifyEmailPage() {
           <>
             <CardHeader>
               <CardTitle>Verification failed</CardTitle>
-              <CardDescription className="text-red-500">
+              <CardDescription className="text-danger">
                 {errorMessage ?? "The link is invalid or has expired."}
               </CardDescription>
             </CardHeader>

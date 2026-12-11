@@ -48,8 +48,7 @@ export default function AdminPendingPage() {
         {Array.from({ length: 5 }).map((_, i) => (
           <div
             key={i}
-            className="h-20 animate-pulse rounded-[var(--radius-lg)]"
-            style={{ backgroundColor: "var(--color-border)" }}
+            className="h-20 animate-pulse rounded-lg bg-border"
           />
         ))}
       </div>
@@ -68,7 +67,7 @@ export default function AdminPendingPage() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+      <p className="text-sm text-text-muted">
         {data.totalCount} car{data.totalCount !== 1 ? "s" : ""} awaiting review
       </p>
 
@@ -78,35 +77,28 @@ export default function AdminPendingPage() {
             key={car.id}
             /* ✅ 新增，供 E2E 测试定位 */
             data-testid={`pending-car-${car.id}`}
-            className="flex flex-col gap-3 rounded-[var(--radius-lg)] border p-4 sm:flex-row sm:items-center sm:justify-between"
-            style={{
-              backgroundColor: "var(--color-surface)",
-              borderColor: "var(--color-border)",
-              boxShadow: "var(--shadow-card)",
-            }}
+            className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between bg-surface border-border shadow-card"
           >
             <div className="space-y-1 flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <Link
                   to={`/cars/${car.id}`}
-                  className="font-medium text-sm hover:text-[var(--color-primary)] transition-colors flex items-center gap-1"
-                  style={{ color: "var(--color-text-primary)" }}
+                  className="font-medium text-sm hover:text-primary transition-colors flex items-center gap-1 text-text-primary"
                 >
                   {car.title}
                   <ExternalLink className="h-3 w-3 opacity-50" />
                 </Link>
               </div>
               <p
-                className="text-xs"
-                style={{ color: "var(--color-text-muted)" }}
+                className="text-xs text-text-muted"
               >
                 {car.brand} {car.model} · {car.year} ·{" "}
                 {car.mileage.toLocaleString()} km ·{" "}
-                <span style={{ color: "var(--color-accent)", fontWeight: 600 }}>
+                <span className="font-semibold text-accent">
                   ${car.price.toLocaleString()}
                 </span>{" "}
                 · Seller:{" "}
-                <span style={{ color: "var(--color-text-secondary)" }}>
+                <span className="text-text-secondary">
                   {car.sellerUsername}
                 </span>
               </p>
@@ -133,7 +125,7 @@ export default function AdminPendingPage() {
               <Button
                 size="sm"
                 variant="ghost"
-                className="text-[var(--color-danger)] hover:bg-[var(--color-danger-light)] hover:text-[var(--color-danger)]"
+                className="text-danger hover:bg-danger-light hover:text-danger"
                 onClick={() => deleteMutation.mutate(car.id)}
                 disabled={deleteMutation.isPending}
               >

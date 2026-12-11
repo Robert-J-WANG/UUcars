@@ -71,65 +71,44 @@ function RegisterPage() {
     console.log(isSuccess);
     return (
       <div
-        className="flex min-h-screen items-center justify-center px-4 py-12"
-        style={{ backgroundColor: "var(--color-bg)" }}
+        className="flex min-h-screen items-center justify-center px-4 py-12 bg-bg"
       >
         <div
-          className="pointer-events-none fixed inset-0 opacity-30"
-          style={{
-            background:
-              "radial-gradient(ellipse 80% 60% at 50% -10%, var(--color-primary-light), transparent)",
-          }}
+          className="auth-backdrop pointer-events-none fixed inset-0 opacity-30"
         />
 
         <div className="relative w-full max-w-sm animate-fade-in-up">
           <div className="mb-8 text-center">
             <Link to="/" className="mb-3 inline-flex items-center gap-2">
               <div
-                className="flex h-9 w-9 items-center justify-center rounded-xl"
-                style={{ backgroundColor: "var(--color-accent)" }}
+                className="flex h-9 w-9 items-center justify-center rounded-md bg-accent"
               >
                 <Car className="h-5 w-5 text-white" />
               </div>
               <span
-                className="text-xl font-bold"
-                style={{
-                  color: "var(--color-accent)",
-                  fontFamily: "'DM Serif Display', serif",
-                }}
+                className="text-xl font-bold text-accent font-display"
               >
                 UUcars
               </span>
             </Link>
 
             <h1
-              className="text-2xl"
-              style={{
-                color: "var(--color-text-primary)",
-                fontFamily: "'DM Serif Display', serif",
-              }}
+              className="page-title"
             >
               Check your email
             </h1>
             <p
-              className="mt-1 text-sm"
-              style={{ color: "var(--color-text-secondary)" }}
+              className="mt-1 text-sm text-text-secondary"
             >
               One more step to activate your account
             </p>
           </div>
 
           <div
-            className="rounded-[var(--radius-xl)] border p-7"
-            style={{
-              backgroundColor: "var(--color-surface)",
-              borderColor: "var(--color-border)",
-              boxShadow: "var(--shadow-lg)",
-            }}
+            className="rounded-lg border p-7 bg-surface border-border shadow-lg"
           >
             <p
-              className="mb-6 text-center text-sm leading-6"
-              style={{ color: "var(--color-text-secondary)" }}
+              className="mb-6 text-center text-sm leading-6 text-text-secondary"
             >
               We've sent a verification link to your email. Click the link to
               activate your account.
@@ -152,61 +131,41 @@ function RegisterPage() {
   // 注册表单
   return (
     <div
-      className="flex min-h-screen items-center justify-center px-4 py-12"
-      style={{ backgroundColor: "var(--color-bg)" }}
+      className="flex min-h-screen items-center justify-center px-4 py-12 bg-bg"
     >
       <div
-        className="pointer-events-none fixed inset-0 opacity-30"
-        style={{
-          background:
-            "radial-gradient(ellipse 80% 60% at 50% -10%, var(--color-primary-light), transparent)",
-        }}
+        className="auth-backdrop pointer-events-none fixed inset-0 opacity-30"
       />
 
       <div className="relative w-full max-w-sm animate-fade-in-up">
         <div className="mb-8 text-center">
           <Link to="/" className="mb-3 inline-flex items-center gap-2">
             <div
-              className="flex h-9 w-9 items-center justify-center rounded-xl"
-              style={{ backgroundColor: "var(--color-accent)" }}
+              className="flex h-9 w-9 items-center justify-center rounded-md bg-accent"
             >
               <Car className="h-5 w-5 text-white" />
             </div>
             <span
-              className="text-xl font-bold"
-              style={{
-                color: "var(--color-accent)",
-                fontFamily: "'DM Serif Display', serif",
-              }}
+              className="text-xl font-bold text-accent font-display"
             >
               UUcars
             </span>
           </Link>
 
           <h1
-            className="text-2xl"
-            style={{
-              color: "var(--color-text-primary)",
-              fontFamily: "'DM Serif Display', serif",
-            }}
+            className="page-title"
           >
             Create account
           </h1>
           <p
-            className="mt-1 text-sm"
-            style={{ color: "var(--color-text-secondary)" }}
+            className="mt-1 text-sm text-text-secondary"
           >
             Join UUcars to buy and sell cars
           </p>
         </div>
 
         <div
-          className="rounded-[var(--radius-xl)] border p-7"
-          style={{
-            backgroundColor: "var(--color-surface)",
-            borderColor: "var(--color-border)",
-            boxShadow: "var(--shadow-lg)",
-          }}
+          className="rounded-lg border p-7 bg-surface border-border shadow-lg"
         >
           <form
             onSubmit={handleSubmit(onSubmit)}
@@ -215,14 +174,7 @@ function RegisterPage() {
           >
             {serverError && (
               <div
-                className="rounded-[var(--radius-md)] px-4 py-3 text-sm"
-                style={{
-                  backgroundColor: "var(--color-danger-light)",
-                  color: "var(--color-danger)",
-                  border: "1px solid",
-                  borderColor:
-                    "color-mix(in srgb, var(--color-danger) 20%, transparent)",
-                }}
+                className="rounded-md px-4 py-3 text-sm bg-danger-light text-danger border border-danger/20"
               >
                 {serverError}
               </div>
@@ -230,8 +182,7 @@ function RegisterPage() {
 
             <div className="space-y-1.5">
               <Label
-                htmlFor="username"
-                style={{ color: "var(--color-text-primary)" }}
+                htmlFor="username" className="text-text-primary"
               >
                 Username
               </Label>
@@ -243,8 +194,7 @@ function RegisterPage() {
               />
               {errors.username && (
                 <p
-                  className="text-xs"
-                  style={{ color: "var(--color-danger)" }}
+                  className="text-xs text-danger"
                 >
                   {errors.username.message}
                 </p>
@@ -253,8 +203,7 @@ function RegisterPage() {
 
             <div className="space-y-1.5">
               <Label
-                htmlFor="email"
-                style={{ color: "var(--color-text-primary)" }}
+                htmlFor="email" className="text-text-primary"
               >
                 Email
               </Label>
@@ -267,8 +216,7 @@ function RegisterPage() {
               />
               {errors.email && (
                 <p
-                  className="text-xs"
-                  style={{ color: "var(--color-danger)" }}
+                  className="text-xs text-danger"
                 >
                   {errors.email.message}
                 </p>
@@ -277,8 +225,7 @@ function RegisterPage() {
 
             <div className="space-y-1.5">
               <Label
-                htmlFor="password"
-                style={{ color: "var(--color-text-primary)" }}
+                htmlFor="password" className="text-text-primary"
               >
                 Password
               </Label>
@@ -290,8 +237,7 @@ function RegisterPage() {
               />
               {errors.password && (
                 <p
-                  className="text-xs"
-                  style={{ color: "var(--color-danger)" }}
+                  className="text-xs text-danger"
                 >
                   {errors.password.message}
                 </p>
@@ -310,13 +256,13 @@ function RegisterPage() {
 
           {/* 分割线 */}
           <div className="my-6 flex items-center gap-3">
-            <div className="h-px flex-1 bg-[var(--color-border-strong)]" />
+            <div className="h-px flex-1 bg-border-strong" />
 
             <span className="shrink-0 text-sm text-muted-foreground">
               Or continue with
             </span>
 
-            <div className="h-px flex-1 bg-[var(--color-border-strong)]" />
+            <div className="h-px flex-1 bg-border-strong" />
           </div>
 
           {/* Google登录 */}
@@ -328,14 +274,12 @@ function RegisterPage() {
         </div>
 
         <p
-          className="mt-5 text-center text-sm"
-          style={{ color: "var(--color-text-secondary)" }}
+          className="mt-5 text-center text-sm text-text-secondary"
         >
           Already have an account?{" "}
           <Link
             to="/login"
-            className="font-medium transition-colors hover:underline"
-            style={{ color: "var(--color-accent)" }}
+            className="font-medium transition-colors hover:underline text-accent"
           >
             Sign in
           </Link>

@@ -65,8 +65,7 @@ export default function HomePage() {
   if (error) {
     return (
       <div
-        className="py-12 text-center"
-        style={{ color: "var(--color-text-muted)" }}
+        className="py-12 text-center text-text-muted"
       >
         Failed to load cars. Please try again.
       </div>
@@ -84,16 +83,15 @@ export default function HomePage() {
       <div className="space-y-5">
         {/* 标题 + 统计 */}
         <div className="flex items-center justify-between">
-          <h1
-            className="text-lg"
-            style={{
-              color: "var(--color-text-primary)",
-            }}
-          >
-            {isHomepage ? "All Listings" : "Browse Cars"}
-          </h1>
+          {/* 首页的 h1 在 Hero 里，这里是区块标题；
+              筛选后 Hero 隐藏，"Browse Cars" 成为页面标题 */}
+          {isHomepage ? (
+            <h2 className="section-title">All Listings</h2>
+          ) : (
+            <h1 className="page-title">Browse Cars</h1>
+          )}
           {data && (
-            <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+            <p className="text-sm text-text-muted">
               {data.totalCount.toLocaleString()} cars found
             </p>
           )}

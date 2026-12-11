@@ -84,16 +84,11 @@ export default function LoginPage() {
 
   return (
     <div
-      className="flex min-h-screen items-center justify-center px-4 py-12"
-      style={{ backgroundColor: "var(--color-bg)" }}
+      className="flex min-h-screen items-center justify-center px-4 py-12 bg-bg"
     >
       {/* 背景装饰 */}
       <div
-        className="pointer-events-none fixed inset-0 opacity-30"
-        style={{
-          background:
-            "radial-gradient(ellipse 80% 60% at 50% -10%, var(--color-primary-light), transparent)",
-        }}
+        className="auth-backdrop pointer-events-none fixed inset-0 opacity-30"
       />
 
       <div className="relative w-full max-w-sm animate-fade-in-up">
@@ -101,33 +96,23 @@ export default function LoginPage() {
         <div className="mb-8 text-center">
           <Link to={"/"} className="mb-3 inline-flex items-center gap-2">
             <div
-              className="flex h-9 w-9 items-center justify-center rounded-xl"
-              style={{ backgroundColor: "var(--color-accent)" }}
+              className="flex h-9 w-9 items-center justify-center rounded-md bg-accent"
             >
               <Car className="h-5 w-5 text-white" />
             </div>
             <span
-              className="text-xl font-bold"
-              style={{
-                color: "var(--color-accent)",
-                fontFamily: "'DM Serif Display', serif",
-              }}
+              className="text-xl font-bold text-accent font-display"
             >
               UUcars
             </span>
           </Link>
           <h1
-            className="text-2xl"
-            style={{
-              color: "var(--color-text-primary)",
-              fontFamily: "'DM Serif Display', serif",
-            }}
+            className="page-title"
           >
             Welcome back
           </h1>
           <p
-            className="mt-1 text-sm"
-            style={{ color: "var(--color-text-secondary)" }}
+            className="mt-1 text-sm text-text-secondary"
           >
             Sign in to your account
           </p>
@@ -135,12 +120,7 @@ export default function LoginPage() {
 
         {/* 表单卡片 */}
         <div
-          className="rounded-[var(--radius-xl)] border p-7"
-          style={{
-            backgroundColor: "var(--color-surface)",
-            borderColor: "var(--color-border)",
-            boxShadow: "var(--shadow-lg)",
-          }}
+          className="rounded-lg border p-7 bg-surface border-border shadow-lg"
         >
           {/* 本地登录表格 */}
           <form
@@ -151,14 +131,7 @@ export default function LoginPage() {
             {/* 服务端错误 */}
             {serverError && (
               <div
-                className="rounded-[var(--radius-md)] px-4 py-3 text-sm"
-                style={{
-                  backgroundColor: "var(--color-danger-light)",
-                  color: "var(--color-danger)",
-                  border: "1px solid",
-                  borderColor:
-                    "color-mix(in srgb, var(--color-danger) 20%, transparent)",
-                }}
+                className="rounded-md px-4 py-3 text-sm bg-danger-light text-danger border border-danger/20"
               >
                 {serverError}
               </div>
@@ -167,8 +140,7 @@ export default function LoginPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="email"
-                className="text-sm font-medium"
-                style={{ color: "var(--color-text-primary)" }}
+                className="text-sm font-medium text-text-primary"
               >
                 Email
               </label>
@@ -180,7 +152,7 @@ export default function LoginPage() {
                 {...register("email")}
               />
               {errors.email && (
-                <p className="text-xs" style={{ color: "var(--color-danger)" }}>
+                <p className="text-xs text-danger">
                   {errors.email.message}
                 </p>
               )}
@@ -190,15 +162,13 @@ export default function LoginPage() {
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="password"
-                  className="text-sm font-medium"
-                  style={{ color: "var(--color-text-primary)" }}
+                  className="text-sm font-medium text-text-primary"
                 >
                   Password
                 </label>
                 <Link
                   to="/forgot-password"
-                  className="text-xs transition-colors hover:underline"
-                  style={{ color: "var(--color-primary)" }}
+                  className="text-xs transition-colors hover:underline text-primary"
                 >
                   Forgot password?
                 </Link>
@@ -210,7 +180,7 @@ export default function LoginPage() {
                 {...register("password")}
               />
               {errors.password && (
-                <p className="text-xs" style={{ color: "var(--color-danger)" }}>
+                <p className="text-xs text-danger">
                   {errors.password.message}
                 </p>
               )}
@@ -253,13 +223,13 @@ export default function LoginPage() {
 
           {/* 分割线 */}
           <div className="my-6 flex items-center gap-3">
-            <div className="h-px flex-1 bg-[var(--color-border-strong)]" />
+            <div className="h-px flex-1 bg-border-strong" />
 
             <span className="shrink-0 text-sm text-muted-foreground">
               Or continue with
             </span>
 
-            <div className="h-px flex-1 bg-[var(--color-border-strong)]" />
+            <div className="h-px flex-1 bg-border-strong" />
           </div>
 
           {/* Google登录 */}
@@ -269,14 +239,12 @@ export default function LoginPage() {
         </div>
 
         <p
-          className="mt-5 text-center text-sm"
-          style={{ color: "var(--color-text-secondary)" }}
+          className="mt-5 text-center text-sm text-text-secondary"
         >
           Don't have an account?{" "}
           <Link
             to="/register"
-            className="font-medium transition-colors hover:underline"
-            style={{ color: "var(--color-accent)" }}
+            className="font-medium transition-colors hover:underline text-accent"
           >
             Create one free
           </Link>

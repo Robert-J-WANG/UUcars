@@ -54,8 +54,8 @@ export default function EditCarPage() {
   // 不是草稿状态，不允许编辑
   if (car.status !== "Draft") {
     return (
-      <div className="mx-auto max-w-2xl p-8 text-center">
-        <p className="text-gray-500">
+      <div className="mx-auto max-w-3xl p-8 text-center">
+        <p className="text-text-secondary">
           This car cannot be edited in its current status ({car.status}).
         </p>
         <Button
@@ -72,7 +72,7 @@ export default function EditCarPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Edit Car</h1>
+        <h1 className="page-title">Edit Car</h1>
         {/* 提交审核按钮 */}
         <Button
           onClick={() => submitMutation.mutate()}
