@@ -4,6 +4,7 @@ import { adminApi } from "@/api";
 import { Button } from "@/components/ui/button";
 import EmptyState from "@/components/EmptyState";
 import { CheckCircle, ExternalLink } from "lucide-react";
+import { formatMileage, formatPrice } from "@/lib/format";
 import { Link } from "react-router-dom";
 
 export default function AdminPendingPage() {
@@ -89,13 +90,11 @@ export default function AdminPendingPage() {
                   <ExternalLink className="h-3 w-3 opacity-50" />
                 </Link>
               </div>
-              <p
-                className="text-xs text-text-muted"
-              >
+              <p className="text-xs text-text-secondary">
                 {car.brand} {car.model} · {car.year} ·{" "}
-                {car.mileage.toLocaleString()} km ·{" "}
+                {formatMileage(car.mileage)} ·{" "}
                 <span className="font-semibold text-accent">
-                  ${car.price.toLocaleString()}
+                  {formatPrice(car.price)}
                 </span>{" "}
                 · Seller:{" "}
                 <span className="text-text-secondary">

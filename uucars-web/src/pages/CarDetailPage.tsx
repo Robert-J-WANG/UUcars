@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/dialog";
 import ImageGallery from "@/components/ImageGallery";
 import LoadingState from "@/components/LoadingState";
+import StatusBadge from "@/components/StatusBadge";
+import { formatMileage, formatPrice } from "@/lib/format";
 
 export default function CarDetailPage() {
   const { id } = useParams();
@@ -122,6 +124,18 @@ export default function CarDetailPage() {
   });
 
   /* ── 下单 mutation ── */
+  /* ── 提交审核 mutation（卖家本人，草稿状态） ── */
+  const submitMutation = useMutation({
+    mutationFn: () => carsApi.submit(carId),
+    onSuccess: () => {
+      toast.success("Submitted for review!");
+      // 详情页的状态标签和 My Listings 的状态都要刷新
+      queryClient.invalidateQueries({ queryKey: ["car", carId] });
+      queryClient.invalidateQueries({ queryKey: ["my-listings"] });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
   const orderMutation = useMutation({
     mutationFn: () => ordersApi.create({ carId }),
     onSuccess: () => {
@@ -150,12 +164,14 @@ export default function CarDetailPage() {
   // 审核状态只对卖家本人和 Admin 有意义；
   // 买家能打开的车辆都已发布，显示 "Published" 只会增加干扰。
   const canSeeStatus = isOwner || isAdmin;
+  const canEditDraft = isOwner && car.status === "Draft";
+  const hasActions = !isAuthenticated() || canEditDraft || canBuy;
 
   const specs = [
     { label: "Year", value: car.year },
     { label: "Brand", value: car.brand },
     { label: "Model", value: car.model },
-    { label: "Mileage", value: `${car.mileage.toLocaleString()} km` },
+    { label: "Mileage", value: formatMileage(car.mileage) },
   ];
 
   return (
@@ -189,22 +205,12 @@ export default function CarDetailPage() {
                 >
                   {car.title}
                 </h1>
-                {canSeeStatus && (
-                  <span
-                    className={`shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                      car.status === "Published"
-                        ? "bg-success-light text-success"
-                        : "bg-warning-light text-warning"
-                    }`}
-                  >
-                    {car.status}
-                  </span>
-                )}
+                {canSeeStatus && <StatusBadge status={car.status} />}
               </div>
               <p
                 className="text-xl font-bold text-accent"
               >
-                ${car.price.toLocaleString()}
+                {formatPrice(car.price)}
               </p>
             </div>
 
@@ -262,61 +268,68 @@ export default function CarDetailPage() {
               </p>
             </div>
 
-            {/* ── 操作按钮 ── */}
-            <div
-              className="space-y-2 border-t pt-4 border-border text-text-inverse"
-            >
-              {!isAuthenticated() && (
-                <Button asChild className="w-full" variant="default" size="lg">
-                  <Link
-                    to="/login"
-                    state={{ from: { pathname: location.pathname } }}
-                  >
-                    Sign in to purchase
-                  </Link>
-                </Button>
-              )}
-
-              {isOwner && (
-                <>
-                  <Button asChild className="w-full">
-                    <Link to={`/cars/${car.id}/edit`}>Edit Listing</Link>
+            {/* ── 操作按钮：没有可用操作时（如 Admin、已发布车辆的车主）不显示这一栏 ── */}
+            {hasActions && (
+              <div
+                className="space-y-2 border-t pt-4 border-border text-text-inverse"
+              >
+                {!isAuthenticated() && (
+                  <Button asChild className="w-full" variant="default" size="lg">
+                    <Link
+                      to="/login"
+                      state={{ from: { pathname: location.pathname } }}
+                    >
+                      Sign in to purchase
+                    </Link>
                   </Button>
-                  {car.status === "Draft" && (
-                    <Button variant="outline" className="w-full">
+                )}
+
+                {/* 与后端规则一致：只有草稿可以编辑和提交审核。
+                    提交后车辆进入审核或已发布状态，卖家不再看到这两个按钮 */}
+                {canEditDraft && (
+                  <>
+                    <Button asChild className="w-full">
+                      <Link to={`/cars/${car.id}/edit`}>Edit Listing</Link>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => submitMutation.mutate()}
+                      disabled={submitMutation.isPending}
+                    >
                       Submit for Review
                     </Button>
-                  )}
-                </>
-              )}
+                  </>
+                )}
 
-              {canBuy && (
-                <div className="flex flex-col gap-6">
-                  <Button
-                    variant="outline"
-                    className="w-full gap-2"
-                    onClick={() =>
-                      isFavorited
-                        ? removeFavoriteMutation.mutate()
-                        : addFavoriteMutation.mutate()
-                    }
-                    disabled={
-                      addFavoriteMutation.isPending ||
-                      removeFavoriteMutation.isPending ||
-                      isCheckingFavorite
-                    }
-                  >
-                    {isFavorited ? "♥ Saved" : "♡ Save Car"}
-                  </Button>
-                  <Button
-                    className="w-full"
-                    onClick={() => setDialogOpen(true)}
-                  >
-                    Buy Now
-                  </Button>
-                </div>
-              )}
-            </div>
+                {canBuy && (
+                  <div className="flex flex-col gap-6">
+                    <Button
+                      variant="outline"
+                      className="w-full gap-2"
+                      onClick={() =>
+                        isFavorited
+                          ? removeFavoriteMutation.mutate()
+                          : addFavoriteMutation.mutate()
+                      }
+                      disabled={
+                        addFavoriteMutation.isPending ||
+                        removeFavoriteMutation.isPending ||
+                        isCheckingFavorite
+                      }
+                    >
+                      {isFavorited ? "♥ Saved" : "♡ Save Car"}
+                    </Button>
+                    <Button
+                      className="w-full"
+                      onClick={() => setDialogOpen(true)}
+                    >
+                      Buy Now
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -332,7 +345,7 @@ export default function CarDetailPage() {
               <span
                 className="font-semibold text-accent"
               >
-                ${car.price.toLocaleString()}
+                {formatPrice(car.price)}
               </span>
               . This action cannot be undone.
             </DialogDescription>

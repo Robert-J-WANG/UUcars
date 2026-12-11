@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { carsApi } from "@/api";
 import CarCard from "@/components/CarCard";
 import CarCardSkeleton from "@/components/CarCardSkeleton";
+import CarGrid from "@/components/CarGrid";
 import { useSearchParams } from "react-router-dom";
 import CarFilters from "@/components/CarFilters";
 import useDebounce from "@/hooks/useDebounce";
@@ -92,7 +93,7 @@ export default function HomePage() {
           )}
           {data && (
             <p className="text-sm text-text-muted">
-              {data.totalCount.toLocaleString()} cars found
+              {data.totalCount.toLocaleString("en-NZ")} cars found
             </p>
           )}
         </div>
@@ -103,16 +104,13 @@ export default function HomePage() {
         {/* 骨架屏已表示正在加载，等待超过几秒时再显示提示 */}
         {isLoading && <LoadingState delayed />}
 
-        {/* 车辆卡片网格
-            justify-items-center：配合 CarCard 的 max-w-sm，让卡片在格子里居中
-            而不是被拉伸到格子满宽                                              */}
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3 justify-items-center max-w-3xl xl:max-w-none mx-auto w-full">
+        {/* 车辆卡片网格 */}
+        <CarGrid>
           {isLoading
             ? Array.from({ length: PAGE_SIZE }).map((_, i) => (
                 <CarCardSkeleton key={i} />
               ))
-            : // 改之后
-              data?.items.map((car, index) => (
+            : data?.items.map((car, index) => (
                 <CarCard
                   key={car.id}
                   car={car}
@@ -120,7 +118,7 @@ export default function HomePage() {
                   imageLoading={isHomepage || index >= 3 ? "lazy" : "eager"}
                 />
               ))}
-        </div>
+        </CarGrid>
 
         {/* 空状态 */}
         {!isLoading && data?.items.length === 0 && (

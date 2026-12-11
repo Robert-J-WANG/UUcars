@@ -1,17 +1,22 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { favoritesApi } from "@/api";
 import { Button } from "@/components/ui/button";
+import CarCard from "@/components/CarCard";
+import CarCardSkeleton from "@/components/CarCardSkeleton";
+import CarGrid from "@/components/CarGrid";
 import EmptyState from "@/components/EmptyState";
-import { Heart, ExternalLink } from "lucide-react";
+import Pagination from "@/components/Pagination";
+import StatusBadge from "@/components/StatusBadge";
+import { Heart } from "lucide-react";
 
 const PAGE_SIZE = 10;
 
 export default function MyFavoritesPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const page = Number(searchParams.get("page") ?? "1");
 
   const { data, isLoading } = useQuery({
@@ -30,14 +35,11 @@ export default function MyFavoritesPage() {
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <CarGrid>
         {Array.from({ length: 6 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-28 animate-pulse rounded-lg bg-border"
-          />
+          <CarCardSkeleton key={i} />
         ))}
-      </div>
+      </CarGrid>
     );
   }
 
@@ -55,89 +57,45 @@ export default function MyFavoritesPage() {
 
   return (
     <div className="space-y-6">
-      <p className="text-sm text-text-muted">
+      <p className="text-sm text-text-secondary">
         {data.totalCount} saved car{data.totalCount !== 1 ? "s" : ""}
       </p>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {data.items.map((item) => (
-          <div
-            key={item.carId}
-            className="flex flex-col justify-between rounded-lg border p-4 space-y-3 bg-surface border-border shadow-card"
-          >
-            <Link to={`/cars/${item.carId}`} className="space-y-1 group">
-              <p
-                className="font-medium text-sm leading-snug transition-colors group-hover:text-primary text-text-primary"
-              >
-                {item.car?.title ?? `Car #${item.carId}`}
-              </p>
-              {item.car && (
-                <p
-                  className="text-lg font-bold text-accent"
-                >
-                  ${item.car.price.toLocaleString()}
-                </p>
-              )}
-              {item.car && (
-                <p
-                  className="text-xs text-text-muted"
-                >
-                  {item.car.year} · {item.car.mileage?.toLocaleString()} km
-                </p>
-              )}
-            </Link>
-            <div
-              className="flex gap-2 border-t pt-3 border-border"
-            >
-              <Button
-                asChild
-                variant="outline"
-                size="sm"
-                className="flex-1 gap-1"
-              >
-                <Link to={`/cars/${item.carId}`}>
-                  <ExternalLink className="h-3 w-3" /> View
-                </Link>
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-danger hover:bg-danger-light hover:text-danger"
-                onClick={() => removeMutation.mutate(item.carId)}
-                disabled={removeMutation.isPending}
-              >
-                Remove
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
+      <CarGrid>
+        {data.items.map(
+          (item) =>
+            // FavoriteResponse 的 car 在类型上可以为空，有车辆信息时才显示卡片
+            item.car && (
+              <CarCard
+                key={item.carId}
+                car={item.car}
+                imageLoading="lazy"
+                // 收藏的车可能已经售出：不在售时显示状态标签，
+                // 并且不链接到详情页（非车主看不到不在售的车）
+                linkToDetail={item.car.status === "Published"}
+                badge={
+                  item.car.status !== "Published" && (
+                    <StatusBadge status={item.car.status} />
+                  )
+                }
+                actions={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full gap-1.5 text-danger hover:bg-danger-light hover:text-danger"
+                    onClick={() => removeMutation.mutate(item.carId)}
+                    disabled={removeMutation.isPending}
+                  >
+                    <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+                    Remove from saved
+                  </Button>
+                }
+              />
+            ),
+        )}
+      </CarGrid>
 
-      {data.totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setSearchParams({ page: String(page - 1) })}
-            disabled={page === 1}
-          >
-            ← Prev
-          </Button>
-          <span
-            className="text-sm text-text-secondary"
-          >
-            {page} / {data.totalPages}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setSearchParams({ page: String(page + 1) })}
-            disabled={page === data.totalPages}
-          >
-            Next →
-          </Button>
-        </div>
-      )}
+      <Pagination totalPages={data.totalPages} />
     </div>
   );
 }
