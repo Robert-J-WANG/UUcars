@@ -19,7 +19,8 @@ import LoadingState from "@/components/LoadingState";
 import StatusBadge from "@/components/StatusBadge";
 import SellerRating from "@/components/SellerRating";
 import { formatMileage, formatPrice } from "@/lib/format";
-import { ChevronRight } from "lucide-react";
+import SimilarCars from "@/components/SimilarCars";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 
 export default function CarDetailPage() {
   const { id } = useParams();
@@ -176,189 +177,218 @@ export default function CarDetailPage() {
     { label: "Mileage", value: formatMileage(car.mileage) },
   ];
 
+  // 是否能返回上一页：直接打开链接时，React Router 给第一个页面的 key 是 "default"，
+  // 这时没有站内的上一页，改为回到首页。从列表进入时，返回上一页会保留原来的
+  // 筛选、排序和页码（它们都在 URL 里）
+  const canGoBack = location.key !== "default";
+
   return (
-    <div>
-      <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-        {/* ══════════════════════════════════════
-            左栏：图片画廊（55%）
-            只负责展示图片，所有交互逻辑在 ImageGallery 内部
-        ══════════════════════════════════════ */}
-        <div className="flex-none lg:w-[55%]">
-          <ImageGallery
-            images={car.images ?? []}
-            title={car.title}
-            brand={car.brand}
-          />
-        </div>
-
-        {/* ══════════════════════════════════════
-            右栏：车辆信息 + 操作按钮（sticky）
-            包含：标题/价格/状态、规格、描述、卖家、操作
-        ══════════════════════════════════════ */}
-        <div className="flex-1 lg:sticky lg:top-24">
-          <div
-            // 信息卡片只保留外层这一个框；里面的规格、描述、卖家信息
-            // 用分隔线区分，不再各自套一个带圆角的灰框
-            className="rounded-lg border p-6 space-y-5 bg-surface border-border shadow-md"
+    <div className="space-y-10">
+      <div className="space-y-4">
+        {canGoBack ? (
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary"
           >
-            {/* ── 标题 + 状态 + 价格 ── */}
-            <div>
-              <div className="mb-1 flex items-start justify-between gap-3">
-                <h1
-                  className="page-title"
-                >
-                  {car.title}
-                </h1>
-                {canSeeStatus && <StatusBadge status={car.status} />}
-              </div>
-              <p
-                className="text-xl font-bold text-accent"
-              >
-                {formatPrice(car.price)}
-              </p>
-            </div>
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back
+          </button>
+        ) : (
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Browse cars
+          </Link>
+        )}
 
-            {/* ── 规格（原来在左栏底部，移到右栏） ── */}
+        <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
+          {/* ══════════════════════════════════════
+              左栏：图片画廊（55%）
+              只负责展示图片，所有交互逻辑在 ImageGallery 内部
+          ══════════════════════════════════════ */}
+          <div className="flex-none lg:w-[55%]">
+            <ImageGallery
+              images={car.images ?? []}
+              title={car.title}
+              brand={car.brand}
+            />
+          </div>
+
+          {/* ══════════════════════════════════════
+              右栏：车辆信息 + 操作按钮（sticky）
+              包含：标题/价格/状态、规格、描述、卖家、操作
+          ══════════════════════════════════════ */}
+          <div className="flex-1 lg:sticky lg:top-24">
             <div
-              className="grid grid-cols-2 gap-3 border-t border-border pt-5"
+              // 信息卡片只保留外层这一个框；里面的规格、描述、卖家信息
+              // 用分隔线区分，不再各自套一个带圆角的灰框
+              className="rounded-lg border p-6 space-y-5 bg-surface border-border shadow-md"
             >
-              {specs.map((item) => (
-                <div key={item.label}>
-                  <p
-                    className="text-xs uppercase tracking-wide text-text-secondary"
+              {/* ── 标题 + 状态 + 价格 ── */}
+              <div>
+                <div className="mb-1 flex items-start justify-between gap-3">
+                  <h1
+                    className="page-title"
                   >
-                    {item.label}
+                    {car.title}
+                  </h1>
+                  {canSeeStatus && <StatusBadge status={car.status} />}
+                </div>
+                <p
+                  className="text-xl font-bold text-accent"
+                >
+                  {formatPrice(car.price)}
+                </p>
+              </div>
+
+              {/* ── 规格（原来在左栏底部，移到右栏） ── */}
+              <div
+                className="grid grid-cols-2 gap-3 border-t border-border pt-5"
+              >
+                {specs.map((item) => (
+                  <div key={item.label}>
+                    <p
+                      className="text-xs uppercase tracking-wide text-text-secondary"
+                    >
+                      {item.label}
+                    </p>
+                    <p
+                      className="mt-0.5 text-sm font-semibold text-text-primary"
+                    >
+                      {item.value}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* ── 描述（原来在左栏底部，移到右栏） ── */}
+              {car.description && (
+                <div
+                  className="border-t border-border pt-5"
+                >
+                  <p
+                    className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-text-secondary"
+                  >
+                    Description
                   </p>
                   <p
-                    className="mt-0.5 text-sm font-semibold text-text-primary"
+                    className="whitespace-pre-line text-sm leading-relaxed text-text-secondary"
                   >
-                    {item.value}
+                    {car.description}
                   </p>
                 </div>
-              ))}
-            </div>
+              )}
 
-            {/* ── 描述（原来在左栏底部，移到右栏） ── */}
-            {car.description && (
+              {/* ── 卖家信息 ── */}
               <div
                 className="border-t border-border pt-5"
               >
                 <p
-                  className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-text-secondary"
+                  className="mb-2 text-xs uppercase tracking-wide text-text-secondary"
                 >
-                  Description
+                  Listed by
                 </p>
-                <p
-                  className="whitespace-pre-line text-sm leading-relaxed text-text-secondary"
+                {/* 整行链接到卖家主页。头像、右侧的 "View profile" 和箭头、
+                    悬停时的背景色，都是在提示这一行可以点击 */}
+                <Link
+                  to={`/sellers/${car.sellerId}`}
+                  className="group -mx-2 flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-primary-light"
                 >
-                  {car.description}
-                </p>
-              </div>
-            )}
-
-            {/* ── 卖家信息 ── */}
-            <div
-              className="border-t border-border pt-5"
-            >
-              <p
-                className="mb-2 text-xs uppercase tracking-wide text-text-secondary"
-              >
-                Listed by
-              </p>
-              {/* 整行链接到卖家主页。头像、右侧的 "View profile" 和箭头、
-                  悬停时的背景色，都是在提示这一行可以点击 */}
-              <Link
-                to={`/sellers/${car.sellerId}`}
-                className="group -mx-2 flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-primary-light"
-              >
-                <span
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white"
-                  aria-hidden="true"
-                >
-                  {car.sellerUsername.charAt(0).toUpperCase()}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-sm text-text-primary">
-                    {car.sellerUsername}
-                  </span>
-                  {/* 卖家的平均评分和评价数量，来自已完成订单的买家评价 */}
-                  <SellerRating sellerId={car.sellerId} />
-                </span>
-                <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-accent">
-                  View profile
-                  <ChevronRight
-                    className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                  <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white"
                     aria-hidden="true"
-                  />
-                </span>
-              </Link>
-            </div>
-
-            {/* ── 操作按钮：没有可用操作时（如 Admin、已发布车辆的车主）不显示这一栏 ── */}
-            {hasActions && (
-              <div
-                className="space-y-2 border-t pt-5 border-border text-text-inverse"
-              >
-                {!isAuthenticated() && (
-                  <Button asChild className="w-full" variant="default" size="lg">
-                    <Link
-                      to="/login"
-                      state={{ from: { pathname: location.pathname } }}
-                    >
-                      Sign in to purchase
-                    </Link>
-                  </Button>
-                )}
-
-                {/* 与后端规则一致：只有草稿可以编辑和提交审核。
-                    提交后车辆进入审核或已发布状态，卖家不再看到这两个按钮 */}
-                {canEditDraft && (
-                  <>
-                    <Button asChild className="w-full">
-                      <Link to={`/cars/${car.id}/edit`}>Edit Listing</Link>
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full"
-                      onClick={() => submitMutation.mutate()}
-                      disabled={submitMutation.isPending}
-                    >
-                      Submit for Review
-                    </Button>
-                  </>
-                )}
-
-                {canBuy && (
-                  <div className="flex flex-col gap-6">
-                    <Button
-                      variant="outline"
-                      className="w-full gap-2"
-                      onClick={() =>
-                        isFavorited
-                          ? removeFavoriteMutation.mutate()
-                          : addFavoriteMutation.mutate()
-                      }
-                      disabled={
-                        addFavoriteMutation.isPending ||
-                        removeFavoriteMutation.isPending ||
-                        isCheckingFavorite
-                      }
-                    >
-                      {isFavorited ? "♥ Saved" : "♡ Save Car"}
-                    </Button>
-                    <Button
-                      className="w-full"
-                      onClick={() => setDialogOpen(true)}
-                    >
-                      Buy Now
-                    </Button>
-                  </div>
-                )}
+                  >
+                    {car.sellerUsername.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-sm text-text-primary">
+                      {car.sellerUsername}
+                    </span>
+                    {/* 卖家的平均评分和评价数量，来自已完成订单的买家评价 */}
+                    <SellerRating sellerId={car.sellerId} />
+                  </span>
+                  <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-accent">
+                    View profile
+                    <ChevronRight
+                      className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </span>
+                </Link>
               </div>
-            )}
+
+              {/* ── 操作按钮：没有可用操作时（如 Admin、已发布车辆的车主）不显示这一栏 ── */}
+              {hasActions && (
+                <div
+                  className="space-y-2 border-t pt-5 border-border text-text-inverse"
+                >
+                  {!isAuthenticated() && (
+                    <Button asChild className="w-full" variant="default" size="lg">
+                      <Link
+                        to="/login"
+                        state={{ from: { pathname: location.pathname } }}
+                      >
+                        Sign in to purchase
+                      </Link>
+                    </Button>
+                  )}
+
+                  {/* 与后端规则一致：只有草稿可以编辑和提交审核。
+                      提交后车辆进入审核或已发布状态，卖家不再看到这两个按钮 */}
+                  {canEditDraft && (
+                    <>
+                      <Button asChild className="w-full">
+                        <Link to={`/cars/${car.id}/edit`}>Edit Listing</Link>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="w-full"
+                        onClick={() => submitMutation.mutate()}
+                        disabled={submitMutation.isPending}
+                      >
+                        Submit for Review
+                      </Button>
+                    </>
+                  )}
+
+                  {canBuy && (
+                    <div className="flex flex-col gap-6">
+                      <Button
+                        variant="outline"
+                        className="w-full gap-2"
+                        onClick={() =>
+                          isFavorited
+                            ? removeFavoriteMutation.mutate()
+                            : addFavoriteMutation.mutate()
+                        }
+                        disabled={
+                          addFavoriteMutation.isPending ||
+                          removeFavoriteMutation.isPending ||
+                          isCheckingFavorite
+                        }
+                      >
+                        {isFavorited ? "♥ Saved" : "♡ Save Car"}
+                      </Button>
+                      <Button
+                        className="w-full"
+                        onClick={() => setDialogOpen(true)}
+                      >
+                        Buy Now
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
+
+      {/* 同品牌推荐：只推荐在售车辆，当前这辆不重复出现 */}
+      <SimilarCars brand={car.brand} excludeCarId={car.id} />
 
       {/* ── 下单确认弹窗 ── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

@@ -21,11 +21,20 @@ const POPULAR_BRANDS = [
   "Subaru",
 ];
 
+// 价格快捷入口：按预算浏览，写入现有的 maxPrice 筛选参数
+const PRICE_SHORTCUTS = [
+  { label: "Under $5k", maxPrice: 5000 },
+  { label: "Under $10k", maxPrice: 10000 },
+  { label: "Under $20k", maxPrice: 20000 },
+];
+
+// 品牌标签和价格标签共用的样式
+const TAG_CLASS =
+  "rounded-full border border-white/20 bg-white/15 px-3 py-1 text-xs font-medium text-white/90 transition-all duration-150 hover:scale-105";
+
 export default function HeroBanner() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [input, setInput] = useState("");
-
-  const currentBrand = searchParams.get("brand") ?? "";
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,14 +45,19 @@ export default function HeroBanner() {
     setInput("");
   };
 
+  // Hero 只在没有任何筛选条件的首页显示，选了品牌后 Hero 就隐藏了，
+  // 所以这里不需要“选中”样式，也不需要“再点一次取消”
   const handleBrandTag = (brand: string) => {
     const current = Object.fromEntries(searchParams.entries());
     delete current["page"];
-    if (current["brand"] === brand) {
-      delete current["brand"];
-    } else {
-      current["brand"] = brand;
-    }
+    current["brand"] = brand;
+    setSearchParams(current);
+  };
+
+  const handlePriceTag = (maxPrice: number) => {
+    const current = Object.fromEntries(searchParams.entries());
+    delete current["page"];
+    current["maxPrice"] = String(maxPrice);
     setSearchParams(current);
   };
 
@@ -140,22 +154,28 @@ export default function HeroBanner() {
 
           {/* 热门品牌标签 */}
           <div className="mt-5 flex flex-wrap justify-center gap-2">
-            {POPULAR_BRANDS.map((brand) => {
-              const isActive = currentBrand === brand;
-              return (
-                <button
-                  key={brand}
-                  onClick={() => handleBrandTag(brand)}
-                  className={`rounded-full border border-white/20 px-3 py-1 text-xs transition-all duration-150 hover:scale-105 ${
-                    isActive
-                      ? "bg-white/92 font-semibold text-primary"
-                      : "bg-white/15 font-medium text-white/90"
-                  }`}
-                >
-                  {brand}
-                </button>
-              );
-            })}
+            {POPULAR_BRANDS.map((brand) => (
+              <button
+                key={brand}
+                onClick={() => handleBrandTag(brand)}
+                className={TAG_CLASS}
+              >
+                {brand}
+              </button>
+            ))}
+          </div>
+
+          {/* 价格快捷入口 */}
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            {PRICE_SHORTCUTS.map(({ label, maxPrice }) => (
+              <button
+                key={maxPrice}
+                onClick={() => handlePriceTag(maxPrice)}
+                className={TAG_CLASS}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
