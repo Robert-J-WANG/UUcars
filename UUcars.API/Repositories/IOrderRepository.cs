@@ -17,7 +17,7 @@ public interface IOrderRepository
 
     // 从给定的订单 Id 中找出已有评价的订单，用于订单列表的 HasReview
     Task<HashSet<int>> GetReviewedOrderIdsAsync(
-        IReadOnlyCollection<int> orderIds,
+        List<int> orderIds,
         CancellationToken cancellationToken = default);
 
     // 卖家视角：查询某用户作为卖家的订单列表

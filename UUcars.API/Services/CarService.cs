@@ -364,7 +364,7 @@ public class CarService
 
         // 构建缓存 Key（包含所有过滤参数，不同参数对应不同缓存）
         var cacheKey = CacheKeys.PublishedCars(page, pageSize, request.Brand, request.MinPrice, request.MaxPrice,
-            request.MinYear, request.MaxYear);
+            request.MinYear, request.MaxYear, request.Sort);
 
         // GetOrSetAsync：有缓存直接返回；没有则查数据库并缓存结果
         return await _cache.GetOrSetAsync(cacheKey, async () =>

@@ -90,7 +90,7 @@ public class EfOrderRepository : IOrderRepository
     }
 
     public async Task<HashSet<int>> GetReviewedOrderIdsAsync(
-        IReadOnlyCollection<int> orderIds,
+        List<int> orderIds,
         CancellationToken cancellationToken = default)
     {
         // Order 实体没有指向 Review 的导航属性，这里直接查 Reviews 表：

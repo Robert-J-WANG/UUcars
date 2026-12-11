@@ -29,4 +29,10 @@ public class CarQueryRequest
     // 年份区间：和价格区间同理
     public int? MinYear { get; set; }
     public int? MaxYear { get; set; }
+
+    // 排序方式：目前只有公开车辆列表使用，默认最新发布在前。
+    // AllowedValues 由模型验证执行，白名单以外的值直接返回 400
+    [AllowedValues(CarSortOptions.Newest, CarSortOptions.PriceAsc, CarSortOptions.PriceDesc,
+        CarSortOptions.YearDesc, ErrorMessage = "Sort must be newest, price-asc, price-desc or year-desc.")]
+    public string Sort { get; set; } = CarSortOptions.Newest;
 }

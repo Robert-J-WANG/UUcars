@@ -43,10 +43,10 @@ public class FakeOrderRepository : IOrderRepository
     public void MarkReviewed(int orderId) => _reviewedOrderIds.Add(orderId);
 
     public Task<HashSet<int>> GetReviewedOrderIdsAsync(
-        IReadOnlyCollection<int> orderIds,
+        List<int> orderIds,
         CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(orderIds.Where(_reviewedOrderIds.Contains).ToHashSet());
+        return Task.FromResult(orderIds.Where(id => _reviewedOrderIds.Contains(id)).ToHashSet());
     }
 
     public Task<(List<Order> Orders, int TotalCount)> GetBySellerAsync(
