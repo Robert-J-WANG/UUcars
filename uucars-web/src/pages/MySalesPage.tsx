@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { ordersApi } from "@/api";
 import { Button } from "@/components/ui/button";
 import EmptyState from "@/components/EmptyState";
-import OrderRow, { OrderRowSkeleton } from "@/components/OrderRow";
+import OrderRow, { OrderList, OrderRowSkeleton } from "@/components/OrderRow";
 import Pagination from "@/components/Pagination";
 import { TrendingUp } from "lucide-react";
 
@@ -32,11 +32,11 @@ export default function MySalesPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-3">
+      <OrderList>
         {Array.from({ length: 4 }).map((_, i) => (
           <OrderRowSkeleton key={i} />
         ))}
-      </div>
+      </OrderList>
     );
   }
 
@@ -58,7 +58,7 @@ export default function MySalesPage() {
         {data.totalCount} sale{data.totalCount !== 1 ? "s" : ""}
       </p>
 
-      <div className="space-y-3">
+      <OrderList>
         {data.items.map((order) => (
           <OrderRow
             key={order.id}
@@ -78,7 +78,7 @@ export default function MySalesPage() {
             }
           />
         ))}
-      </div>
+      </OrderList>
 
       <Pagination totalPages={data.totalPages} />
     </div>

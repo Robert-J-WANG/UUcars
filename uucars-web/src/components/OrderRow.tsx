@@ -13,7 +13,17 @@ interface OrderRowProps {
   actions?: ReactNode;
 }
 
-// My Purchases 和 My Sales 共用的订单行。
+// 订单列表的外框：整个列表只有一个带圆角的框，行与行之间用分隔线隔开，
+// 不再让每一行各自成为一张卡片
+export function OrderList({ children }: { children: ReactNode }) {
+  return (
+    <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+      {children}
+    </ul>
+  );
+}
+
+// My Purchases 和 My Sales 共用的订单行，放在 OrderList 里使用。
 // 订单行不链接到车辆详情页：下单后车辆变为 Sold，详情页只对车主和 Admin 开放，
 // 买家点进去会得到 "Car not found"。所以这一行只展示订单记录，也不加悬停效果。
 export default function OrderRow({ order, perspective, actions }: OrderRowProps) {
@@ -23,7 +33,7 @@ export default function OrderRow({ order, perspective, actions }: OrderRowProps)
       : `Buyer: ${order.buyerUsername}`;
 
   return (
-    <article className="flex items-center gap-4 rounded-lg border border-border bg-surface p-4 shadow-card">
+    <li className="flex items-center gap-4 p-4">
       <CarThumbnail
         src={order.carCoverImageUrl}
         alt={order.carTitle}
@@ -47,17 +57,14 @@ export default function OrderRow({ order, perspective, actions }: OrderRowProps)
         </p>
         {actions && <div className="mt-1 flex gap-2">{actions}</div>}
       </div>
-    </article>
+    </li>
   );
 }
 
 // 加载中的占位：与 OrderRow 的缩略图、左右两栏位置一致，数据到达时布局不跳动
 export function OrderRowSkeleton() {
   return (
-    <div
-      className="flex items-center gap-4 rounded-lg border border-border bg-surface p-4 shadow-card"
-      aria-hidden="true"
-    >
+    <li className="flex items-center gap-4 p-4" aria-hidden="true">
       <div className="h-16 w-20 shrink-0 rounded-md skeleton-shimmer sm:h-20 sm:w-28" />
       <div className="flex-1 space-y-2">
         <div className="h-4 w-1/2 rounded skeleton-shimmer" />
@@ -67,6 +74,6 @@ export function OrderRowSkeleton() {
         <div className="h-5 w-20 rounded skeleton-shimmer" />
         <div className="h-3 w-28 rounded skeleton-shimmer" />
       </div>
-    </div>
+    </li>
   );
 }

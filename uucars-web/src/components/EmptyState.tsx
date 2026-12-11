@@ -25,7 +25,7 @@ export default function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-xl",
+        "flex flex-col items-center justify-center rounded-lg",
         "border-2 border-dashed border-border-strong px-6 py-16 text-center",
         className,
       )}
@@ -33,7 +33,7 @@ export default function EmptyState({
       {/* 图标容器 */}
       {icon && (
         <div
-          className="mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-primary-light"
+          className="mb-4 flex h-16 w-16 items-center justify-center rounded-lg bg-primary-light"
         >
           <div className="text-primary">{icon}</div>
         </div>

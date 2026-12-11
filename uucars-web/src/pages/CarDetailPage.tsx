@@ -17,7 +17,9 @@ import {
 import ImageGallery from "@/components/ImageGallery";
 import LoadingState from "@/components/LoadingState";
 import StatusBadge from "@/components/StatusBadge";
+import SellerRating from "@/components/SellerRating";
 import { formatMileage, formatPrice } from "@/lib/format";
+import { ChevronRight } from "lucide-react";
 
 export default function CarDetailPage() {
   const { id } = useParams();
@@ -195,7 +197,9 @@ export default function CarDetailPage() {
         ══════════════════════════════════════ */}
         <div className="flex-1 lg:sticky lg:top-24">
           <div
-            className="rounded-xl border p-6 space-y-5 bg-surface border-border shadow-md"
+            // 信息卡片只保留外层这一个框；里面的规格、描述、卖家信息
+            // 用分隔线区分，不再各自套一个带圆角的灰框
+            className="rounded-lg border p-6 space-y-5 bg-surface border-border shadow-md"
           >
             {/* ── 标题 + 状态 + 价格 ── */}
             <div>
@@ -216,12 +220,12 @@ export default function CarDetailPage() {
 
             {/* ── 规格（原来在左栏底部，移到右栏） ── */}
             <div
-              className="grid grid-cols-2 gap-3 rounded-lg p-4 bg-bg border border-border"
+              className="grid grid-cols-2 gap-3 border-t border-border pt-5"
             >
               {specs.map((item) => (
                 <div key={item.label}>
                   <p
-                    className="text-xs uppercase tracking-wide text-text-muted"
+                    className="text-xs uppercase tracking-wide text-text-secondary"
                   >
                     {item.label}
                   </p>
@@ -237,10 +241,10 @@ export default function CarDetailPage() {
             {/* ── 描述（原来在左栏底部，移到右栏） ── */}
             {car.description && (
               <div
-                className="rounded-lg p-4 bg-bg border border-border"
+                className="border-t border-border pt-5"
               >
                 <p
-                  className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-text-muted"
+                  className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-text-secondary"
                 >
                   Description
                 </p>
@@ -254,24 +258,46 @@ export default function CarDetailPage() {
 
             {/* ── 卖家信息 ── */}
             <div
-              className="rounded-md p-3 bg-bg border border-border"
+              className="border-t border-border pt-5"
             >
               <p
-                className="mb-0.5 text-xs uppercase tracking-wide text-text-muted"
+                className="mb-2 text-xs uppercase tracking-wide text-text-secondary"
               >
                 Listed by
               </p>
-              <p
-                className="font-semibold text-sm text-text-primary"
+              {/* 整行链接到卖家主页。头像、右侧的 "View profile" 和箭头、
+                  悬停时的背景色，都是在提示这一行可以点击 */}
+              <Link
+                to={`/sellers/${car.sellerId}`}
+                className="group -mx-2 flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-primary-light"
               >
-                {car.sellerUsername}
-              </p>
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white"
+                  aria-hidden="true"
+                >
+                  {car.sellerUsername.charAt(0).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-sm text-text-primary">
+                    {car.sellerUsername}
+                  </span>
+                  {/* 卖家的平均评分和评价数量，来自已完成订单的买家评价 */}
+                  <SellerRating sellerId={car.sellerId} />
+                </span>
+                <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-accent">
+                  View profile
+                  <ChevronRight
+                    className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </span>
+              </Link>
             </div>
 
             {/* ── 操作按钮：没有可用操作时（如 Admin、已发布车辆的车主）不显示这一栏 ── */}
             {hasActions && (
               <div
-                className="space-y-2 border-t pt-4 border-border text-text-inverse"
+                className="space-y-2 border-t pt-5 border-border text-text-inverse"
               >
                 {!isAuthenticated() && (
                   <Button asChild className="w-full" variant="default" size="lg">

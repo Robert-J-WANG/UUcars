@@ -103,7 +103,7 @@ export default function HeroBanner() {
           {/* 搜索框 */}
           <form onSubmit={handleSearch} className="mx-auto max-w-xl">
             <div
-              className="flex overflow-hidden rounded-xl bg-white/95 p-1.5 shadow-lg"
+              className="flex overflow-hidden rounded-lg bg-white/95 p-1.5 shadow-lg"
             >
               <div className="flex flex-1 items-center gap-2 px-3">
                 <Search

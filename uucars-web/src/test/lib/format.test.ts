@@ -1,4 +1,5 @@
 import {
+  parseApiDate,
   formatDate,
   formatMileage,
   formatPrice,
@@ -26,5 +27,16 @@ describe("format", () => {
     expect(formatRelativeTime("2026-12-11T08:00:00Z", now)).toBe("yesterday");
     expect(formatRelativeTime("2026-12-09T08:00:00Z", now)).toBe("3 days ago");
     expect(formatRelativeTime("2026-10-12T08:00:00Z", now)).toBe("2 months ago");
+  });
+
+  it("没有时区标记的 API 时间按 UTC 解析", () => {
+    // 结果与运行测试的电脑所在时区无关
+    expect(parseApiDate("2026-12-11T20:33:06.887").toISOString()).toBe(
+      "2026-12-11T20:33:06.887Z",
+    );
+    // 已经带时区标记的时间保持不变
+    expect(parseApiDate("2026-12-11T20:33:06Z").toISOString()).toBe(
+      "2026-12-11T20:33:06.000Z",
+    );
   });
 });

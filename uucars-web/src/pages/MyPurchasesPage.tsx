@@ -1,12 +1,15 @@
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ordersApi } from "@/api";
 import { Button } from "@/components/ui/button";
 import EmptyState from "@/components/EmptyState";
-import OrderRow, { OrderRowSkeleton } from "@/components/OrderRow";
+import OrderRow, { OrderList, OrderRowSkeleton } from "@/components/OrderRow";
 import Pagination from "@/components/Pagination";
-import { ShoppingBag } from "lucide-react";
+import ReviewDialog from "@/components/ReviewDialog";
+import type { Order } from "@/types";
+import { ShoppingBag, Star } from "lucide-react";
 
 const PAGE_SIZE = 10;
 
@@ -15,6 +18,8 @@ export default function MyPurchasesPage() {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const page = Number(searchParams.get("page") ?? "1");
+  // 正在评价的订单：有值时显示评价弹窗，关闭时设回 null
+  const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["my-purchases", { page, pageSize: PAGE_SIZE }],
@@ -32,11 +37,11 @@ export default function MyPurchasesPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-3">
+      <OrderList>
         {Array.from({ length: 4 }).map((_, i) => (
           <OrderRowSkeleton key={i} />
         ))}
-      </div>
+      </OrderList>
     );
   }
 
@@ -58,15 +63,15 @@ export default function MyPurchasesPage() {
         {data.totalCount} order{data.totalCount !== 1 ? "s" : ""}
       </p>
 
-      <div className="space-y-3">
+      <OrderList>
         {data.items.map((order) => (
           <OrderRow
             key={order.id}
             order={order}
             perspective="buyer"
-            // 买家只能取消还在进行中的订单
+            // 进行中的订单可以取消；已完成且还没评价的订单可以评价卖家
             actions={
-              order.status === "Pending" && (
+              order.status === "Pending" ? (
                 <Button
                   variant="outline"
                   size="sm"
@@ -76,13 +81,30 @@ export default function MyPurchasesPage() {
                 >
                   Cancel
                 </Button>
+              ) : (
+                order.status === "Completed" &&
+                !order.hasReview && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5"
+                    onClick={() => setReviewOrder(order)}
+                  >
+                    <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                    Review seller
+                  </Button>
+                )
               )
             }
           />
         ))}
-      </div>
+      </OrderList>
 
       <Pagination totalPages={data.totalPages} />
+
+      {reviewOrder && (
+        <ReviewDialog order={reviewOrder} onClose={() => setReviewOrder(null)} />
+      )}
     </div>
   );
 }

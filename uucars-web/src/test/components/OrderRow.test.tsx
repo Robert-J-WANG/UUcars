@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import OrderRow from "@/components/OrderRow";
+import OrderRow, { OrderList } from "@/components/OrderRow";
 import type { Order } from "@/types";
 
 const mockOrder: Order = {
@@ -22,7 +22,9 @@ const mockOrder: Order = {
 const renderRow = (props: Partial<Parameters<typeof OrderRow>[0]> = {}) =>
   render(
     <MemoryRouter>
-      <OrderRow order={mockOrder} perspective="buyer" {...props} />
+      <OrderList>
+        <OrderRow order={mockOrder} perspective="buyer" {...props} />
+      </OrderList>
     </MemoryRouter>,
   );
 

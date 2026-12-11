@@ -28,7 +28,7 @@ export default function ImageGallery({ images, title }: ImageGalleryProps) {
     <div className="space-y-3">
       {/* ── 主图区域 ── */}
       <div
-        className="relative overflow-hidden rounded-xl bg-bg aspect-[4/3] border border-border"
+        className="relative overflow-hidden rounded-lg bg-bg aspect-[4/3] border border-border"
       >
         {hasImages ? (
           <>
