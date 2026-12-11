@@ -27,10 +27,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 // API 返回的时间是 UTC，但从数据库读出后没有时区标记，例如 "2026-12-11T20:33:06"。
 // 浏览器会把没有标记的字符串当成本地时间，在新西兰会差 13 小时；
-// 所以没有 "Z" 或 "+12:00" 这类标记时先补上 "Z"，按 UTC 解析
+// 所以末尾没有 "Z" 时先补上，按 UTC 解析（与 AdminDashboardPage 的做法一致）
 export function parseApiDate(isoDate: string): Date {
-  const hasTimeZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(isoDate);
-  return new Date(hasTimeZone ? isoDate : `${isoDate}Z`);
+  return new Date(isoDate.endsWith("Z") ? isoDate : `${isoDate}Z`);
 }
 
 // 18000 → "$18,000"

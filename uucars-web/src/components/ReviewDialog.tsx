@@ -98,7 +98,7 @@ export default function ReviewDialog({ order, onClose }: ReviewDialogProps) {
               {RATINGS.map((value) => (
                 <label
                   key={value}
-                  className="cursor-pointer rounded-sm p-0.5 has-focus-visible:ring-2 has-focus-visible:ring-primary"
+                  className="cursor-pointer rounded-sm p-0.5 focus-within:ring-2 focus-within:ring-primary"
                 >
                   <input
                     type="radio"
