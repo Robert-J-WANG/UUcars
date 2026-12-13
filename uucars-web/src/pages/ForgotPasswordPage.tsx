@@ -7,12 +7,7 @@ import { authApi } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
+import AuthPageLayout from "@/components/AuthPageLayout";
 
 const forgotPasswordSchema = z.object({
   email: z.string().min(1, "Email is required").email("Invalid email format"),
@@ -40,61 +35,57 @@ export default function ForgotPasswordPage() {
 
   if (isSuccess) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <h1 className="page-title">Check your email</h1>
-            <CardDescription>
-              If this email is registered, you'll receive a password reset link
-              shortly.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline" className="w-full">
-              <Link to="/login">Back to sign in</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
+      <AuthPageLayout
+        title="Check your email"
+        description="If this email is registered, you'll receive a password reset link shortly."
+      >
+        <Button asChild variant="outline" size="lg" className="w-full">
+          <Link to="/login">Back to sign in</Link>
+        </Button>
+      </AuthPageLayout>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-bg">
-      <Card className="w-full max-w-md">
-        <CardHeader className="space-y-1">
-          <h1 className="page-title">Forgot password</h1>
-          <CardDescription>
-            Enter your email and we'll send you a reset link
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="you@example.com"
-                {...register("email")}
-              />
-              {errors.email && (
-                <p className="text-sm text-danger">{errors.email.message}</p>
-              )}
-            </div>
+    <AuthPageLayout
+      title="Forgot password"
+      description="Enter your email and we'll send you a reset link"
+      footer={
+        <Link
+          to="/login"
+          className="font-medium text-accent transition-colors hover:underline"
+        >
+          Back to sign in
+        </Link>
+      }
+    >
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+        <div className="space-y-1.5">
+          <Label htmlFor="email" className="text-text-primary">
+            Email
+          </Label>
+          <Input
+            id="email"
+            type="email"
+            placeholder="you@example.com"
+            autoComplete="email"
+            {...register("email")}
+          />
+          {errors.email && (
+            <p className="text-xs text-danger">{errors.email.message}</p>
+          )}
+        </div>
 
-            <Button type="submit" variant="accent" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? "Sending..." : "Send reset link"}
-            </Button>
-
-            <p className="text-center text-sm text-text-secondary">
-              <Link to="/login" className="text-accent hover:underline">
-                Back to sign in
-              </Link>
-            </p>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+        <Button
+          type="submit"
+          variant="accent"
+          size="lg"
+          className="w-full"
+          disabled={isSubmitting}
+        >
+          {isSubmitting ? "Sending..." : "Send reset link"}
+        </Button>
+      </form>
+    </AuthPageLayout>
   );
 }

@@ -7,12 +7,7 @@ import { authApi } from "@/api";
 import { Button } from "@/components/ui/button";
 import PasswordInput from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
+import AuthPageLayout from "@/components/AuthPageLayout";
 
 const resetPasswordSchema = z
   .object({
@@ -63,63 +58,68 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-bg">
-      <Card className="w-full max-w-md">
-        <CardHeader className="space-y-1">
-          <h1 className="page-title">Reset password</h1>
-          <CardDescription>Enter your new password below</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            {serverError && (
-              <div className="rounded-md bg-danger-light p-3 text-sm text-danger">
-                {serverError}
-              </div>
-            )}
+    <AuthPageLayout
+      title="Reset password"
+      description="Enter your new password below"
+      footer={
+        <Link
+          to="/login"
+          className="font-medium text-accent transition-colors hover:underline"
+        >
+          Back to sign in
+        </Link>
+      }
+    >
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+        {serverError && (
+          <div className="rounded-md border border-danger/20 bg-danger-light px-4 py-3 text-sm text-danger">
+            {serverError}
+          </div>
+        )}
 
-            <div className="space-y-2">
-              <Label htmlFor="newPassword">New password</Label>
-              <PasswordInput
-                id="newPassword"
-                placeholder="••••••••"
-                autoComplete="new-password"
-                {...register("newPassword")}
-              />
-              {errors.newPassword && (
-                <p className="text-sm text-danger">
-                  {errors.newPassword.message}
-                </p>
-              )}
-            </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="newPassword" className="text-text-primary">
+            New password
+          </Label>
+          <PasswordInput
+            id="newPassword"
+            placeholder="••••••••"
+            autoComplete="new-password"
+            {...register("newPassword")}
+          />
+          {errors.newPassword && (
+            <p className="text-xs text-danger">{errors.newPassword.message}</p>
+          )}
+        </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="confirmPassword">Confirm password</Label>
-              <PasswordInput
-                id="confirmPassword"
-                placeholder="••••••••"
-                autoComplete="new-password"
-                {...register("confirmPassword")}
-              />
-              {/* refine 的错误和普通字段错误一样，通过 errors 读取 */}
-              {errors.confirmPassword && (
-                <p className="text-sm text-danger">
-                  {errors.confirmPassword.message}
-                </p>
-              )}
-            </div>
-
-            <Button type="submit" variant="accent" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? "Resetting..." : "Reset password"}
-            </Button>
-
-            <p className="text-center text-sm text-text-secondary">
-              <Link to="/login" className="text-accent hover:underline">
-                Back to sign in
-              </Link>
+        <div className="space-y-1.5">
+          <Label htmlFor="confirmPassword" className="text-text-primary">
+            Confirm password
+          </Label>
+          <PasswordInput
+            id="confirmPassword"
+            placeholder="••••••••"
+            autoComplete="new-password"
+            {...register("confirmPassword")}
+          />
+          {/* refine 的错误和普通字段错误一样，通过 errors 读取 */}
+          {errors.confirmPassword && (
+            <p className="text-xs text-danger">
+              {errors.confirmPassword.message}
             </p>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+          )}
+        </div>
+
+        <Button
+          type="submit"
+          variant="accent"
+          size="lg"
+          className="w-full"
+          disabled={isSubmitting}
+        >
+          {isSubmitting ? "Resetting..." : "Reset password"}
+        </Button>
+      </form>
+    </AuthPageLayout>
   );
 }

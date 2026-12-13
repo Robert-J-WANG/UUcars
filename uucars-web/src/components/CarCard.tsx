@@ -46,7 +46,8 @@ export default function CarCard({
       <div className="p-4">
         {/* 品牌 + 年份 */}
         <div className="mb-2 flex items-center justify-between">
-          <Badge variant="accent" className="text-xs">
+          {/* capitalize：用户输入的小写品牌（如 "nissan"）显示为 "Nissan" */}
+          <Badge variant="accent" className="text-xs capitalize">
             {highlightKeyword ? highlight(car.brand, highlightKeyword) : car.brand}
           </Badge>
           <span className="flex items-center gap-1 text-xs text-text-secondary">

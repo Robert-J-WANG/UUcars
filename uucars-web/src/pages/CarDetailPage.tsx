@@ -170,11 +170,14 @@ export default function CarDetailPage() {
   const canEditDraft = isOwner && car.status === "Draft";
   const hasActions = !isAuthenticated() || canEditDraft || canBuy;
 
+  // 品牌和型号是卖家自己输入的，可能是小写（如 "nissan"）。
+  // capitalize 只在显示时把每个单词的首字母变成大写，不改数据；
+  // 里程不加，否则 "km" 会变成 "Km"
   const specs = [
-    { label: "Year", value: car.year },
-    { label: "Brand", value: car.brand },
-    { label: "Model", value: car.model },
-    { label: "Mileage", value: formatMileage(car.mileage) },
+    { label: "Year", value: car.year, capitalize: false },
+    { label: "Brand", value: car.brand, capitalize: true },
+    { label: "Model", value: car.model, capitalize: true },
+    { label: "Mileage", value: formatMileage(car.mileage), capitalize: false },
   ];
 
   // 是否能返回上一页：直接打开链接时，React Router 给第一个页面的 key 是 "default"，
@@ -256,7 +259,7 @@ export default function CarDetailPage() {
                       {item.label}
                     </p>
                     <p
-                      className="mt-0.5 text-sm font-semibold text-text-primary"
+                      className={`mt-0.5 text-sm font-semibold text-text-primary ${item.capitalize ? "capitalize" : ""}`}
                     >
                       {item.value}
                     </p>

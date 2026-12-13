@@ -23,8 +23,9 @@ export default function SimilarCars({ brand, excludeCarId }: SimilarCarsProps) {
   if (cars.length === 0) return null;
 
   return (
-    // 用浅灰色背景块和更大的上边距，把推荐和当前车辆的信息分成两个区域
-    <section className="mt-6 space-y-4 rounded-lg bg-primary-light/50 p-6">
+    // 用浅灰色面板（和首页面板同样的背景和边框）和更大的上边距，
+    // 把推荐和当前车辆的信息分成两个区域
+    <section className="mt-6 space-y-4 rounded-lg border border-border bg-primary-light p-6">
       <h2 className="section-title">Other listings you might like</h2>
       {/* 推荐是次要内容：大屏一行 4 张，卡片比列表页（一行 3 张）小一些 */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

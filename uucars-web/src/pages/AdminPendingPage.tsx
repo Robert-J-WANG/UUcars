@@ -91,7 +91,7 @@ export default function AdminPendingPage() {
                 </Link>
               </div>
               <p className="text-xs text-text-secondary">
-                {car.brand} {car.model} · {car.year} ·{" "}
+                <span className="capitalize">{car.brand} {car.model}</span> · {car.year} ·{" "}
                 {formatMileage(car.mileage)} ·{" "}
                 <span className="font-semibold text-accent">
                   {formatPrice(car.price)}

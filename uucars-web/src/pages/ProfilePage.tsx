@@ -17,7 +17,7 @@ export default function ProfilePage() {
       {/* 页头 */}
       <div className="flex items-center gap-4">
         <div
-          className="flex h-14 w-14 items-center justify-center rounded-lg text-xl font-bold text-white bg-primary"
+          className="flex h-14 w-14 items-center justify-center rounded-full text-xl font-bold text-white bg-primary"
         >
           {user?.username?.charAt(0).toUpperCase()}
         </div>
