@@ -1,68 +1,36 @@
 // src/components/HeroBanner.tsx
-// 职责：品牌定位 + 搜索框 + 热门品牌标签
+// 职责：品牌定位 + 搜索框（品牌、价格等快捷入口在 PopularSearches 区块）
 // 背景：用户提供的图片 + 主题色蒙层压在上面，文字在最顶层
 
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 // 背景图：放在 src/assets/hero-bg.jpg
 // 替换成你自己的图片文件名即可，支持 .jpg / .png / .webp
 import heroBg from "@/assets/hero-bg.jpg";
 
-const POPULAR_BRANDS = [
-  "Toyota",
-  "Honda",
-  "BMW",
-  "Mercedes",
-  "Mazda",
-  "Nissan",
-  "Ford",
-  "Subaru",
-];
-
-// 价格快捷入口：按预算浏览，写入现有的 maxPrice 筛选参数
-const PRICE_SHORTCUTS = [
-  { label: "Under $5k", maxPrice: 5000 },
-  { label: "Under $10k", maxPrice: 10000 },
-  { label: "Under $20k", maxPrice: 20000 },
-];
-
-// 品牌标签和价格标签共用的样式
-const TAG_CLASS =
-  "rounded-full border border-white/20 bg-white/15 px-3 py-1 text-xs font-medium text-white/90 transition-all duration-150 hover:scale-105";
-
 export default function HeroBanner() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [input, setInput] = useState("");
 
+  // 搜索跳到车辆列表页：输入了品牌就按品牌筛选，没有输入就查看全部车辆。
+  // URLSearchParams 负责把输入转成合法的 URL 参数（例如空格、特殊字符）
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim()) return;
-    const current = Object.fromEntries(searchParams.entries());
-    delete current["page"];
-    setSearchParams({ ...current, brand: input.trim() });
-    setInput("");
-  };
-
-  // Hero 只在没有任何筛选条件的首页显示，选了品牌后 Hero 就隐藏了，
-  // 所以这里不需要“选中”样式，也不需要“再点一次取消”
-  const handleBrandTag = (brand: string) => {
-    const current = Object.fromEntries(searchParams.entries());
-    delete current["page"];
-    current["brand"] = brand;
-    setSearchParams(current);
-  };
-
-  const handlePriceTag = (maxPrice: number) => {
-    const current = Object.fromEntries(searchParams.entries());
-    delete current["page"];
-    current["maxPrice"] = String(maxPrice);
-    setSearchParams(current);
+    const brand = input.trim();
+    if (brand) {
+      const params = new URLSearchParams({ brand });
+      navigate(`/cars?${params}`);
+    } else {
+      navigate("/cars");
+    }
   };
 
   return (
-    <div className="relative -mx-4 overflow-hidden sm:mx-0 sm:rounded-xl">
+    // 手机端 Hero 左右铺满屏幕（-mx-4），-mt-8 抵消 main 的上内边距，
+    // 否则导航栏和 Hero 之间会露出一条页面底色
+    <div className="relative -mx-4 -mt-8 overflow-hidden sm:mx-0 sm:mt-0 sm:rounded-lg">
       {/* ── 第一层：背景图片 ── */}
       <img
         src={heroBg}
@@ -70,23 +38,23 @@ export default function HeroBanner() {
         aria-hidden="true"
         loading="eager"
         fetchPriority="high"
-        // object-center 控制图片焦点，根据图片内容调整
-        // 比如人物在右侧就用 object-right
-        className="absolute inset-0 h-full w-full object-cover object-center"
+        // object-bottom：图片底部对齐 Hero 底部。车在原图底部正中间，
+        // 居中裁剪会把车裁掉；换图时根据图片内容调整（如 object-center）
+        className="absolute inset-0 h-full w-full object-cover object-bottom"
       />
 
       {/* ── 第二层：蒙层 ──
-          用原来的渐变背景色作为蒙层，opacity 控制透明度
-          opacity 越高图片越暗/越被遮住；越低图片越清晰
-          这里设 0.5，让图片隐约可见但文字对比度仍然足够  */}
-      <div className="absolute inset-0 bg-linear-135 from-primary to-primary-light opacity-50" />
+          中间深、上下浅：中间是标题和说明文字，需要足够的对比度；
+          顶部和底部浅一些，让海水的颜色和搜索框下方沙滩上的车露出来。
+          整块均匀压暗会让画面发灰 */}
+      <div className="absolute inset-0 bg-linear-to-b from-primary/30 via-primary/55 to-primary/20" />
 
       {/* ── 第四层：内容（文字 / 搜索框 / 标签） ── */}
-      <div className="relative px-4 py-14 text-text-inverse">
+      <div className="relative px-4 pb-24 pt-12 text-text-inverse">
         <div className="mx-auto max-w-2xl text-center">
           {/* 小标签 */}
           <div
-            className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-3 py-1 text-xs font-medium text-white/90"
+            className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-primary/40 px-3 py-1 text-xs font-medium text-white/90"
           >
             <span>↗</span>
             New Zealand's trusted car marketplace
@@ -100,8 +68,9 @@ export default function HeroBanner() {
                 两段文字会连成 "Carin"，所以显式保留一个空格。 */}
             Find Your Perfect Car{" "}
             <br className="hidden sm:block" />
+            {/* 白字 + 品牌红的粗下划线，突出 "in New Zealand" */}
             <em
-              className="not-italic text-accent-hover"
+              className="not-italic underline decoration-accent decoration-4 underline-offset-8"
             >
               in New Zealand
             </em>
@@ -142,41 +111,12 @@ export default function HeroBanner() {
                   </button>
                 )}
               </div>
-              <Button
-                type="submit"
-                size="sm"
-                className="shrink-0 rounded-lg"
-              >
+              {/* 首页最关键的操作，用品牌红（accent） */}
+              <Button type="submit" variant="accent" className="shrink-0">
                 Search
               </Button>
             </div>
           </form>
-
-          {/* 热门品牌标签 */}
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
-            {POPULAR_BRANDS.map((brand) => (
-              <button
-                key={brand}
-                onClick={() => handleBrandTag(brand)}
-                className={TAG_CLASS}
-              >
-                {brand}
-              </button>
-            ))}
-          </div>
-
-          {/* 价格快捷入口 */}
-          <div className="mt-2 flex flex-wrap justify-center gap-2">
-            {PRICE_SHORTCUTS.map(({ label, maxPrice }) => (
-              <button
-                key={maxPrice}
-                onClick={() => handlePriceTag(maxPrice)}
-                className={TAG_CLASS}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
     </div>

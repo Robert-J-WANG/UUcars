@@ -166,6 +166,25 @@
   color: var(--color-text-primary);
 }
 
+/* 区块标题上方的红色小标签（eyebrow），例如 "FRESH ON UUCARS" */
+@utility eyebrow {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+/* 价格：衬线字体 + 品牌红。字号由使用的地方决定（卡片 text-xl、详情页 text-2xl）。
+   DM Serif Display 只加载了 400 这一种粗细，不要再加 font-bold，
+   否则浏览器会把笔画硬描粗（假加粗），字会发糊 */
+@utility price {
+  font-family: var(--font-display);
+  font-weight: 400;
+  color: var(--color-accent);
+}
+
 /* ─── 工具类扩展 ─────────────────────────────── */
 /* 卡片悬停动画 */
 .card-hover {
@@ -185,18 +204,6 @@
     135deg,
     var(--color-primary) 0%,
     var(--color-primary-muted) 100%
-  );
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-/* 价格专用：深红强调色渐变 */
-.text-gradient-accent {
-  background: linear-gradient(
-    135deg,
-    var(--color-accent) 0%,
-    var(--color-accent-hover) 100%
   );
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;

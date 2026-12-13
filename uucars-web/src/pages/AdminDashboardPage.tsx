@@ -129,9 +129,10 @@ function AdminDashboardPage() {
       ]
     : [];
 
-  // 定义饼图颜色
+  // 定义饼图颜色。第一个是品牌红，引用主题变量：修改主题色时饼图会跟着变
+  // （图表是 SVG，fill 可以直接使用 CSS 变量）
   const PIE_COLORS = [
-    "#c0392b",
+    "var(--color-accent)",
     "#1c1c1e",
     "#d97706",
     "#2563eb",

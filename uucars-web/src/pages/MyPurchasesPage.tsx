@@ -52,7 +52,7 @@ export default function MyPurchasesPage() {
         title="No purchases yet"
         description="Cars you purchase will appear here."
         actionLabel="Browse cars"
-        onAction={() => navigate("/")}
+        onAction={() => navigate("/cars")}
       />
     );
   }

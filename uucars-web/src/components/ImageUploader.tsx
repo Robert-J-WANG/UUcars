@@ -226,7 +226,7 @@ export default function ImageUploader({ carId, images }: ImageUploaderProps) {
                     <button
                       type="button"
                       onClick={() => uploadSingleFile(pending.id, pending.file)}
-                      className="flex items-center gap-0.5 text-[10px] font-medium text-white hover:text-danger-light"
+                      className="flex items-center gap-0.5 text-xs font-medium text-white hover:text-danger-light"
                     >
                       <RotateCcw className="h-2.5 w-2.5" />
                       Retry
@@ -244,7 +244,7 @@ export default function ImageUploader({ carId, images }: ImageUploaderProps) {
                 className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed border-border-strong text-text-muted transition-colors hover:border-text-muted hover:text-text-secondary"
               >
                 <Plus className="h-5 w-5" />
-                <span className="text-[10px]">Add</span>
+                <span className="text-xs">Add</span>
               </button>
             )}
           </div>

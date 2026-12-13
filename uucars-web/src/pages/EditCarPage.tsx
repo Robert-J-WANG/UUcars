@@ -4,7 +4,8 @@ import CarForm from "@/components/CarForm";
 import ImageUploader from "@/components/ImageUploader";
 import { Button } from "@/components/ui/button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
 export default function EditCarPage() {
@@ -71,6 +72,15 @@ export default function EditCarPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
+      {/* 返回链接：样式和车辆详情页的 Back 一致 */}
+      <Link
+        to="/profile/listings"
+        className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        Back to My Listings
+      </Link>
+
       <div className="flex items-center justify-between">
         <h1 className="page-title">Edit Car</h1>
         {/* 提交审核按钮 */}

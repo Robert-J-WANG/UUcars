@@ -7,7 +7,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 
 type VerifyStatus = "loading" | "success" | "error";
@@ -47,7 +46,7 @@ export default function VerifyEmailPage() {
       <Card className="w-full max-w-md">
         {status === "loading" && (
           <CardHeader>
-            <CardTitle>Verifying your email...</CardTitle>
+            <h1 className="page-title">Verifying your email...</h1>
             <CardDescription>Please wait a moment.</CardDescription>
           </CardHeader>
         )}
@@ -55,7 +54,7 @@ export default function VerifyEmailPage() {
         {status === "success" && (
           <>
             <CardHeader>
-              <CardTitle>Email verified!</CardTitle>
+              <h1 className="page-title">Email verified!</h1>
               <CardDescription>
                 Your account is now active. You can sign in.
               </CardDescription>
@@ -67,7 +66,7 @@ export default function VerifyEmailPage() {
                 而不是渲染一个 <button> 标签包着 <a> 标签
                 （button 包 a 是不合法的 HTML 写法）
               */}
-              <Button asChild className="w-full">
+              <Button asChild variant="accent" className="w-full">
                 <Link to="/login">Sign in</Link>
               </Button>
             </CardContent>
@@ -77,7 +76,7 @@ export default function VerifyEmailPage() {
         {status === "error" && (
           <>
             <CardHeader>
-              <CardTitle>Verification failed</CardTitle>
+              <h1 className="page-title">Verification failed</h1>
               <CardDescription className="text-danger">
                 {errorMessage ?? "The link is invalid or has expired."}
               </CardDescription>

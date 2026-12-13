@@ -12,7 +12,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 
 const resetPasswordSchema = z
@@ -67,7 +66,7 @@ export default function ResetPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-bg">
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
-          <CardTitle className="text-2xl font-bold">Reset password</CardTitle>
+          <h1 className="page-title">Reset password</h1>
           <CardDescription>Enter your new password below</CardDescription>
         </CardHeader>
         <CardContent>
@@ -109,7 +108,7 @@ export default function ResetPasswordPage() {
               )}
             </div>
 
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
+            <Button type="submit" variant="accent" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? "Resetting..." : "Reset password"}
             </Button>
 

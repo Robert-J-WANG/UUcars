@@ -61,7 +61,7 @@ export default function CarCard({
         </h3>
 
         {/* 价格 */}
-        <p className="mb-3 text-xl font-bold text-gradient-accent font-display">
+        <p className="price mb-3 text-xl">
           {formatPrice(car.price)}
         </p>
 

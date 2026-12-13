@@ -1,13 +1,16 @@
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import useEmblaCarousel from "embla-carousel-react";
 import Autoplay from "embla-carousel-autoplay";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { carsApi } from "@/api";
-import CarCardHorizontal from "@/components/CarCardHorizontal"; // 横版卡片
+import CarCard from "@/components/CarCard";
+import { Button } from "@/components/ui/button";
 
-const CAROUSEL_SIZE = 6;
+const CAROUSEL_SIZE = 8;
 
+// 首页的“最新发布”轮播：展示最近发布的几辆车，完整列表在 /cars 页面
 export default function LatestCarousel() {
   const { data } = useQuery({
     queryKey: ["cars-latest-carousel"],
@@ -37,45 +40,41 @@ export default function LatestCarousel() {
 
   return (
     <section className="space-y-4">
-      {/* 标题行 */}
+      {/* 标题行：左边标题，右边左右箭头 */}
       <div className="flex items-center justify-between">
-        <h2 className="section-title">
-          Latest Listings
-        </h2>
+        <div className="space-y-1">
+          <p className="eyebrow">Fresh on UUcars</p>
+          <h2 className="section-title text-xl">Latest listings</h2>
+          {/* 标题下的短红线：装饰，让区块标题更醒目 */}
+          <div className="mt-2 h-1 w-10 rounded-full bg-accent" aria-hidden="true" />
+        </div>
 
         {/* 左右箭头 */}
         <div className="flex items-center gap-2">
           <button
             onClick={() => emblaApi?.scrollPrev()}
             aria-label="Previous"
-            className="flex h-8 w-8 items-center justify-center rounded-full border
-                       border-border-strong transition-all duration-150
-                       hover:border-primary hover:bg-primary-light text-text-secondary"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-border-strong text-text-secondary transition-all duration-150 hover:border-primary hover:bg-primary-light"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
           <button
             onClick={() => emblaApi?.scrollNext()}
             aria-label="Next"
-            className="flex h-8 w-8 items-center justify-center rounded-full border
-                       border-border-strong transition-all duration-150
-                       hover:border-primary hover:bg-primary-light text-text-secondary"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-border-strong text-text-secondary transition-all duration-150 hover:border-primary hover:bg-primary-light"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      {/* 轮播容器 */}
+      {/* 轮播容器：和列表用同一个 CarCard。
+          手机一次 1 张完整的卡片（圆点和箭头提示还有更多），平板 2 张，桌面 4 张 */}
       <div ref={emblaRef} className="overflow-hidden">
-        <div className="flex -ml-4">
+        <div className="-ml-4 flex">
           {data.items.map((car, index) => (
-            // w-full（手机1张） / sm:w-1/2（平板、桌面2张）
-            <div key={car.id} className="flex-none pl-4 w-full sm:w-1/2">
-              <CarCardHorizontal
-                car={car}
-                imageLoading={index < 2 ? "eager" : "lazy"}
-              />
+            <div key={car.id} className="w-full flex-none pl-4 sm:w-1/2 lg:w-1/4">
+              <CarCard car={car} imageLoading={index < 4 ? "eager" : "lazy"} />
             </div>
           ))}
         </div>
@@ -93,6 +92,16 @@ export default function LatestCarousel() {
             }`}
           />
         ))}
+      </div>
+
+      {/* 看完轮播后自然看到的位置：查看全部车辆（带上总数） */}
+      <div className="flex justify-center pt-2">
+        <Button asChild variant="accent">
+          <Link to="/cars">
+            View all {data.totalCount.toLocaleString("en-NZ")} cars
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </Button>
       </div>
     </section>
   );

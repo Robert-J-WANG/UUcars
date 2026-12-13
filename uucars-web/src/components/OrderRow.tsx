@@ -51,7 +51,7 @@ export default function OrderRow({ order, perspective, actions }: OrderRowProps)
 
       {/* 右栏：金额、日期和操作，右对齐，占用行右侧的空间 */}
       <div className="flex shrink-0 flex-col items-end gap-1.5 text-right">
-        <p className="text-lg font-bold text-accent">{formatPrice(order.price)}</p>
+        <p className="price text-xl">{formatPrice(order.price)}</p>
         <p className="text-xs text-text-secondary">
           Ordered {formatDate(order.createdAt)}
         </p>

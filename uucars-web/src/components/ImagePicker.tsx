@@ -115,7 +115,7 @@ export default function ImagePicker({ images, onChange }: ImagePickerProps) {
                            hover:border-text-muted hover:text-text-secondary"
               >
                 <Plus className="h-5 w-5" />
-                <span className="text-[10px]">Add</span>
+                <span className="text-xs">Add</span>
               </button>
             )}
           </div>

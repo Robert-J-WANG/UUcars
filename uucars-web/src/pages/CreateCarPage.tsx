@@ -1,4 +1,5 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { carsApi } from "@/api";
 import CarForm from "@/components/CarForm";
@@ -59,6 +60,15 @@ export default function CreateCarPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      {/* 返回链接：样式和车辆详情页的 Back 一致 */}
+      <Link
+        to="/profile/listings"
+        className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        Back to My Listings
+      </Link>
+
       <h1 className="page-title">List Your Car</h1>
 
       <ImagePicker images={localImages} onChange={setLocalImages} />

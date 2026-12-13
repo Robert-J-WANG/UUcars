@@ -72,7 +72,7 @@ export default function MyListingsPage() {
         <p className="text-sm text-text-secondary">
           {data.totalCount} listing{data.totalCount !== 1 ? "s" : ""}
         </p>
-        <Button size="sm" onClick={() => navigate("/cars/new")} className="gap-1.5">
+        <Button size="sm" variant="accent" onClick={() => navigate("/cars/new")} className="gap-1.5">
           <PlusCircle className="h-3.5 w-3.5" />
           New Listing
         </Button>

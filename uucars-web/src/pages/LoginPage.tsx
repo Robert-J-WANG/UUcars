@@ -101,7 +101,7 @@ export default function LoginPage() {
               <Car className="h-5 w-5 text-white" />
             </div>
             <span
-              className="text-xl font-bold text-accent font-display"
+              className="text-xl text-accent font-display"
             >
               UUcars
             </span>
@@ -188,6 +188,7 @@ export default function LoginPage() {
 
             <Button
               type="submit"
+              variant="accent"
               className="w-full"
               size="lg"
               disabled={isSubmitting}

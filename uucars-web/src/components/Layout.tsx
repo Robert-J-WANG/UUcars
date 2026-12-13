@@ -12,6 +12,10 @@ import {
   Heart,
   PlusCircle,
   ListFilter,
+  Search,
+  List,
+  ShieldCheck,
+  Tag,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { Button } from "@/components/ui/button";
@@ -27,6 +31,33 @@ import { navLinkClass } from "@/lib/navLinkClass";
 import { cn } from "@/lib/utils";
 import { authApi } from "@/api";
 import NotificationBell from "./NotificationBell";
+
+// 页脚的三列链接。图标和站内其他地方保持一致：
+// 浏览用放大镜（同导航栏），预算用价签（同首页 Popular searches），
+// 发布用加号（同 Sell a Car），我的车辆用列表（同导航栏）
+const FOOTER_COLUMNS = [
+  {
+    title: "Browse",
+    links: [
+      { label: "All cars", to: "/cars", icon: Search },
+      { label: "Under $10k", to: "/cars?maxPrice=10000", icon: Tag },
+    ],
+  },
+  {
+    title: "Sell",
+    links: [
+      { label: "Start a listing", to: "/cars/new", icon: PlusCircle },
+      { label: "My listings", to: "/profile/listings", icon: List },
+    ],
+  },
+  {
+    title: "Account",
+    links: [
+      { label: "Saved cars", to: "/profile/favorites", icon: Heart },
+      { label: "My purchases", to: "/profile/purchases", icon: ShoppingBag },
+    ],
+  },
+];
 
 export default function Layout() {
   const { user, isAuthenticated, isInitializing, clearAuth } = useAuthStore();
@@ -56,9 +87,10 @@ export default function Layout() {
     // ✅ 修复5：flex-col + min-h-screen 让 footer 沉底
     <div className="layout-root">
       {/* ── 导航栏 ── */}
-      {/* ✅ 修复2：sticky + z-50 确保下拉菜单浮在页面内容之上 */}
+      {/* ✅ 修复2：sticky + z-50 确保下拉菜单浮在页面内容之上。
+          背景和页脚一样用浅灰（primary-light），页面上下两端统一 */}
       <header
-        className="sticky top-0 z-50 border-b bg-surface border-border-strong shadow-sm"
+        className="sticky top-0 z-50 border-b border-border-strong bg-primary-light shadow-sm"
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
           {/* 左侧：Logo + 主导航 */}
@@ -70,24 +102,28 @@ export default function Layout() {
                 <CarFront className="h-4 w-4 text-white" />
               </div>
               <span
-                className="text-lg font-bold tracking-tight text-accent font-display"
+                className="text-lg tracking-tight text-accent font-display"
               >
                 UUcars
               </span>
             </NavLink>
 
-            {/* 桌面端导航 */}
+            {/* 桌面端导航：每个链接前面一个 16px 的品牌红小图标，
+                和右侧 Sell a Car 按钮的图标风格一致 */}
             <nav className="hidden items-center gap-6 md:flex">
-              <NavLink to="/" className={navLinkClass} end>
+              <NavLink to="/cars" className={navLinkClass} end>
+                <Search className="h-4 w-4 text-accent" aria-hidden="true" />
                 Browse Cars
               </NavLink>
               {isAuthenticated() && !isAdmin && (
                 <NavLink to="/profile/listings" className={navLinkClass}>
+                  <List className="h-4 w-4 text-accent" aria-hidden="true" />
                   My Listings
                 </NavLink>
               )}
               {isAdmin && (
                 <NavLink to="/admin" className={navLinkClass}>
+                  <ShieldCheck className="h-4 w-4 text-accent" aria-hidden="true" />
                   Admin Panel
                 </NavLink>
               )}
@@ -105,9 +141,8 @@ export default function Layout() {
               />
             ) : isAuthenticated() ? (
               <>
-                {/* 通知铃铛组件*/}
-                <NotificationBell />
-                {/* 普通用户：Sell a Car 按钮 */}
+                {/* 普通用户：Sell a Car 按钮。放在最左边单独成组，
+                    右边的铃铛和头像都属于"我的账户"，挨在一起 */}
                 {!isAdmin && (
                   <Button
                     variant="accent"
@@ -119,6 +154,8 @@ export default function Layout() {
                     Sell a Car
                   </Button>
                 )}
+                {/* 通知铃铛组件*/}
+                <NotificationBell />
 
                 {/* 用户下拉菜单 */}
                 <DropdownMenu>
@@ -225,7 +262,8 @@ export default function Layout() {
                 >
                   Sign in
                 </NavLink>
-                <Button asChild size="sm">
+                {/* 未登录时导航栏最关键的操作：注册，用品牌红（accent） */}
+                <Button asChild size="sm" variant="accent">
                   <NavLink to="/register" className="text-white">
                     Get started
                   </NavLink>
@@ -254,7 +292,7 @@ export default function Layout() {
             className="border-t px-4 py-3 md:hidden bg-surface border-border"
           >
             <div className="space-y-1">
-              <MobileNavLink to="/" onClick={() => setMobileOpen(false)} end>
+              <MobileNavLink to="/cars" onClick={() => setMobileOpen(false)} end>
                 Browse Cars
               </MobileNavLink>
               {/* 和桌面端一样：会话恢复完成前不显示登录相关入口 */}
@@ -319,24 +357,48 @@ export default function Layout() {
         <Outlet />
       </main>
 
-      {/* Footer 永远在底部 */}
-      <footer
-        className="border-t py-8 border-border bg-surface"
-      >
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2">
-            <CarFront
-              className="h-4 w-4 text-accent"
-            />
-            <span
-              className="text-sm font-bold text-accent font-display"
-            >
-              UUcars
-            </span>
+      {/* Footer 永远在底部。浅灰背景和白色的页面内容区分开；
+          顶部一条品牌红细线标出页面结尾 */}
+      <footer className="mt-16 border-t-2 border-accent bg-primary-light">
+        <div className="mx-auto max-w-7xl space-y-8 px-4 py-10 sm:px-6">
+          {/* 三列站内链接：全部指向已有的页面；需要登录的页面会先跳到登录页 */}
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
+            <div className="col-span-2 space-y-3 sm:col-span-1">
+              {/* Logo：和导航栏的 Logo 同样大小 */}
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-sm bg-accent">
+                  <CarFront className="h-4 w-4 text-white" aria-hidden="true" />
+                </div>
+                <span className="text-lg tracking-tight text-accent font-display">
+                  UUcars
+                </span>
+              </div>
+              <p className="text-sm text-text-secondary">
+                The trusted marketplace for Kiwi car buyers and sellers.
+              </p>
+            </div>
+            {FOOTER_COLUMNS.map((column) => (
+              <div key={column.title} className="space-y-3">
+                <h3 className="text-sm font-semibold text-text-primary">{column.title}</h3>
+                <ul className="space-y-2">
+                  {column.links.map(({ label, to, icon: Icon }) => (
+                    <li key={to}>
+                      <NavLink
+                        to={to}
+                        className="inline-flex items-center gap-1.5 text-sm text-text-secondary transition-colors hover:text-accent"
+                      >
+                        <Icon className="h-4 w-4 text-accent" aria-hidden="true" />
+                        {label}
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
-          <p className="text-xs text-text-muted">
-            © {new Date().getFullYear()} UUcars · The trusted marketplace for
-            Kiwi car buyers and sellers.
+
+          <p className="border-t border-border-strong pt-6 text-xs text-text-secondary">
+            © {new Date().getFullYear()} UUcars
           </p>
         </div>
       </footer>

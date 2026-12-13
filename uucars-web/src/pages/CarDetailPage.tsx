@@ -178,7 +178,7 @@ export default function CarDetailPage() {
   ];
 
   // 是否能返回上一页：直接打开链接时，React Router 给第一个页面的 key 是 "default"，
-  // 这时没有站内的上一页，改为回到首页。从列表进入时，返回上一页会保留原来的
+  // 这时没有站内的上一页，改为回到车辆列表页。从列表进入时，返回上一页会保留原来的
   // 筛选、排序和页码（它们都在 URL 里）
   const canGoBack = location.key !== "default";
 
@@ -196,7 +196,7 @@ export default function CarDetailPage() {
           </button>
         ) : (
           <Link
-            to="/"
+            to="/cars"
             className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -238,7 +238,7 @@ export default function CarDetailPage() {
                   {canSeeStatus && <StatusBadge status={car.status} />}
                 </div>
                 <p
-                  className="text-xl font-bold text-accent"
+                  className="price text-2xl"
                 >
                   {formatPrice(car.price)}
                 </p>
@@ -325,8 +325,9 @@ export default function CarDetailPage() {
                 <div
                   className="space-y-2 border-t pt-5 border-border text-text-inverse"
                 >
+                  {/* 购买相关的按钮是这个页面最关键的操作，用品牌红（accent） */}
                   {!isAuthenticated() && (
-                    <Button asChild className="w-full" variant="default" size="lg">
+                    <Button asChild className="w-full" variant="accent">
                       <Link
                         to="/login"
                         state={{ from: { pathname: location.pathname } }}
@@ -373,6 +374,7 @@ export default function CarDetailPage() {
                         {isFavorited ? "♥ Saved" : "♡ Save Car"}
                       </Button>
                       <Button
+                        variant="accent"
                         className="w-full"
                         onClick={() => setDialogOpen(true)}
                       >
@@ -415,6 +417,7 @@ export default function CarDetailPage() {
               Cancel
             </Button>
             <Button
+              variant="accent"
               onClick={() => orderMutation.mutate()}
               disabled={orderMutation.isPending}
             >

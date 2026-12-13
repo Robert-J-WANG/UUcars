@@ -12,7 +12,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 
 const forgotPasswordSchema = z.object({
@@ -44,7 +43,7 @@ export default function ForgotPasswordPage() {
       <div className="flex min-h-screen items-center justify-center bg-bg">
         <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle>Check your email</CardTitle>
+            <h1 className="page-title">Check your email</h1>
             <CardDescription>
               If this email is registered, you'll receive a password reset link
               shortly.
@@ -64,7 +63,7 @@ export default function ForgotPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-bg">
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
-          <CardTitle className="text-2xl font-bold">Forgot password</CardTitle>
+          <h1 className="page-title">Forgot password</h1>
           <CardDescription>
             Enter your email and we'll send you a reset link
           </CardDescription>
@@ -84,7 +83,7 @@ export default function ForgotPasswordPage() {
               )}
             </div>
 
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
+            <Button type="submit" variant="accent" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? "Sending..." : "Send reset link"}
             </Button>
 

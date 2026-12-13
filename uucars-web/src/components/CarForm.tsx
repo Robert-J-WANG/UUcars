@@ -229,7 +229,7 @@ export default function CarForm({
         )}
       </div>
 
-      <Button type="submit" disabled={isSubmitting}>
+      <Button type="submit" variant="accent" disabled={isSubmitting}>
         {isSubmitting ? "Saving..." : submitLabel}
       </Button>
     </form>

@@ -50,7 +50,7 @@ export default function MyFavoritesPage() {
         title="No saved cars"
         description="Save cars you're interested in and they'll appear here."
         actionLabel="Browse cars"
-        onAction={() => navigate("/")}
+        onAction={() => navigate("/cars")}
       />
     );
   }

@@ -146,7 +146,7 @@ export default function ReviewDialog({ order, onClose }: ReviewDialogProps) {
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={reviewMutation.isPending}>
+            <Button type="submit" variant="accent" disabled={reviewMutation.isPending}>
               {reviewMutation.isPending ? "Submitting..." : "Submit review"}
             </Button>
           </DialogFooter>

@@ -86,7 +86,7 @@ function RegisterPage() {
                 <Car className="h-5 w-5 text-white" />
               </div>
               <span
-                className="text-xl font-bold text-accent font-display"
+                className="text-xl text-accent font-display"
               >
                 UUcars
               </span>
@@ -146,7 +146,7 @@ function RegisterPage() {
               <Car className="h-5 w-5 text-white" />
             </div>
             <span
-              className="text-xl font-bold text-accent font-display"
+              className="text-xl text-accent font-display"
             >
               UUcars
             </span>
@@ -246,6 +246,7 @@ function RegisterPage() {
 
             <Button
               type="submit"
+              variant="accent"
               className="w-full"
               size="lg"
               disabled={isSubmitting}

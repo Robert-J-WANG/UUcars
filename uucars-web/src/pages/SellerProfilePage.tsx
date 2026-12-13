@@ -1,7 +1,7 @@
 // src/pages/SellerProfilePage.tsx
 import { useQuery } from "@tanstack/react-query";
-import { MessageSquare, Star } from "lucide-react";
-import { useParams } from "react-router-dom";
+import { ArrowLeft, MessageSquare, Star } from "lucide-react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { reviewsApi } from "@/api";
 import EmptyState from "@/components/EmptyState";
 import LoadingState from "@/components/LoadingState";
@@ -15,6 +15,8 @@ import { formatDate, formatMonthYear } from "@/lib/format";
 export default function SellerProfilePage() {
   const { id } = useParams();
   const sellerId = Number(id);
+  const navigate = useNavigate();
+  const location = useLocation();
 
   // 与详情页的 SellerRating 使用同一个查询 Key：两处共享缓存，
   // 提交新评价后（ReviewDialog 让这个 Key 失效）两处都会刷新
@@ -27,8 +29,31 @@ export default function SellerProfilePage() {
   if (isLoading) return <LoadingState />;
   if (error || !data) return <div className="p-8">Seller not found.</div>;
 
+  // 和车辆详情页一样：直接打开链接时 location.key 是 "default"，没有站内的上一页，
+  // 改为链接到车辆列表页；否则返回上一页（通常是车辆详情页）
+  const canGoBack = location.key !== "default";
+
   return (
     <div className="mx-auto max-w-3xl space-y-8">
+      {canGoBack ? (
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back
+        </button>
+      ) : (
+        <Link
+          to="/cars"
+          className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Browse cars
+        </Link>
+      )}
+
       {/* ── 页头：卖家信息 ── */}
       <div className="flex items-center gap-4">
         <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-primary text-xl font-bold text-white">
