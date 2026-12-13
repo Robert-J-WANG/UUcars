@@ -33574,3 +33574,850 @@ git push origin develop
 git branch -d fix/add-images-when-create-car
 git push origin --delete fix/add-images-when-create-car
 ```
+
+
+
+## Step 76 · 界面统一、评价功能与列表排序
+
+### 这一步做什么
+
+`v3.3` 发布后的修复都只针对单个缺陷。这一步改为整体检查已发布的界面：在桌面和手机宽度下逐页查看线上页面，并对照前端源码和现有 API。检查发现三类问题。
+
+第一类是视觉规格分散。颜色、圆角、阴影这类反复使用的视觉取值，可以集中定义成变量，组件只引用变量名，这种集中定义的取值称为 Design Token。`index.css` 已经用 CSS 变量定义了这些 Token，但 Tailwind v4 只会为在 `@theme` 中注册过的变量生成 `bg-surface` 这类类名。由于没有注册，组件只能写成 `bg-[var(--color-surface)]` 或内联 `style` 来引用 Token，前端共有 220 处内联样式；同一用途的圆角、字号和页面宽度也各有多种写法。
+
+第二类是车辆卡片各写各的。首页、My Listings、Saved Cars、My Purchases 和 My Sales 各自实现卡片，图片、价格样式、状态标签和对齐方式都不一致。My Listings 和 Saved Cars 的接口已经返回封面图，界面却没有显示。
+
+第三类是买家流程的缺口。后端已经提供评价和卖家评分接口，但前端没有任何页面使用它们；公开车辆列表也不支持排序。
+
+此外还有几处一眼就能看到的问题：手机端首页标题显示为 “Car**in** New Zealand”，车辆详情页向买家显示内部审核状态 `Published`，API 冷启动期间首页只显示骨架屏，没有任何说明。
+
+这一步的实施边界如下：
+
+| 范围 | 技术选择与边界 |
+| --- | --- |
+| 可见问题 | 只修正检查中确认的问题，不顺带修改无关页面 |
+| 视觉规格 | 用 `@theme` 注册现有 Token，配色保持不变；不引入新的 UI 组件库 |
+| 车辆与订单展示 | 车辆共用一个 `CarCard`，各页面只通过属性传入自己的状态标签和操作按钮；订单共用一个列表行组件 `OrderRow` |
+| 评价 | 使用现有评价接口；评价资格仍由 API 校验 |
+| 后端 | 订单响应增加封面图和是否已评价；公开列表只接受预先列出的排序选项；不修改数据库表结构 |
+| 发布 | 复用现有 CI/CD 与生产验收流程，发布 `v3.4` |
+
+车身类型、变速箱、燃料和所在地区等新车辆属性需要修改数据库和发布表单，不属于这一步。
+
+### 1. 切出功能分支
+
+开始前检查当前提交和现有 Tag：
+
+```bash
+git log -1 --oneline --decorate
+git tag --sort=-version:refname
+```
+
+检查结果：
+
+- `main`、`develop`、`origin/main` 和 `origin/develop` 都指向 `4047036`，`v3.3` 之后的修复已经全部发布；
+- 最新 Tag 仍是 `v3.3`。
+
+因此 `4047036` 是 Step 76 的开发起点。从同步后的 `develop` 建立功能分支：
+
+```bash
+git switch develop
+git pull --ff-only
+git switch -c feature/v3-ui-upgrade
+```
+
+### 2. 修正已确认的可见问题
+
+检查记录的可见问题中，有四处只是写法或配置上的遗漏，直接在原组件中修正。
+
+#### 2.1 手机端标题缺少空格
+
+手机宽度下，首页标题显示为 “Find Your Perfect Car**in** New Zealand”。标题在 JSX 中分两行书写，中间的 `<br>` 只在 `sm` 及以上宽度显示。JSX 会删除跨行文本首尾的空白，桌面端依靠 `<br>` 换行看不出问题；手机端 `<br>` 被隐藏，两段文字就连在一起。
+
+在 “Car” 后面写一个空格表达式即可，字符串形式的空格不会被删除：
+
+```tsx
+Find Your Perfect Car{" "}
+<br className="hidden sm:block" />
+```
+
+#### 2.2 只让卖家和 Admin 看到车辆状态
+
+详情页标题旁始终显示 Draft、Published 这类审核状态。买家能打开的车辆都已经发布，这个标签对他们没有意义。详情页已有 `isOwner` 和 `isAdmin`，只在其中之一成立时显示状态：
+
+```tsx
+const canSeeStatus = isOwner || isAdmin;
+```
+
+#### 2.3 卖车横幅只描述已有的流程
+
+原文案中的 “reach thousands of buyers” 是无法证明的数字，“No waiting” 与实际流程相反：车辆提交后要经过 Admin 审核才会公开。新文案只描述已经实现的流程，即免费发布、可以随时保存草稿、审核通过后公开。标题改为 “Selling your car? List it on UUcars.”，两个亮点改为 “Free to list” 和 “Reviewed before publishing”。
+
+#### 2.4 让弹窗和下拉菜单的动画生效
+
+shadcn/ui 生成的弹窗和下拉菜单，用 `data-open:animate-in`、`data-closed:fade-out-0` 这类类名实现进出动画，但打开时界面直接出现，没有动画。冒号前的 `data-open:` 是 Tailwind 的变体，表示“满足这个条件时才应用后面的样式”；冒号后是具体的动画类。两部分都没有生效：
+
+- `animate-in`、`fade-in-0` 等动画类来自 `tw-animate-css`。依赖已经安装，但 `index.css` 没有引入，构建结果中没有这些规则；
+- Tailwind v4 默认把 `data-open:` 理解为“元素带有 `data-open` 属性”，而组件底层的 Radix UI 在打开和关闭时设置的是 `data-state="open"` 和 `data-state="closed"`，选择器匹配不上。
+
+在 `index.css` 中引入依赖，并用 `@custom-variant` 让这两个变体匹配 `data-state`，其中 `&` 代表使用变体的元素本身：
+
+```css
+@import "tw-animate-css";
+
+@custom-variant data-open (&[data-state="open"]);
+@custom-variant data-closed (&[data-state="closed"]);
+```
+
+修改后打开用户菜单，菜单应用了 `tw-animate-css` 的 `enter` 进场动画。
+
+### 3. 冷启动期间先显示页面
+
+检查中记录的冷启动问题，在登录过的浏览器上更严重：生产 API 从 0 个 Replica 启动的这段时间里，整个页面是空白的，只有一行 “Restoring session...”。
+
+#### 3.1 会话恢复阻塞了整个页面
+
+原因在 `AuthInitializer`。应用启动时，它请求 `/auth/refresh` 恢复登录状态；恢复期间 `isInitializing` 为 `true`，它不渲染 `children`（整棵路由树），只显示加载占位。`initialize()` 只在 `localStorage` 中有用户信息时才发请求，所以只有登录过的用户需要等 API 冷启动结束。
+
+页面布局、Hero 和静态资源都不依赖服务器，真正需要登录结果的只有三处：
+
+| 位置 | 原因 |
+| --- | --- |
+| `ProtectedRoute`、`AdminRoute` | 恢复完成前 Access Token 为 `null`，会把已登录用户误判为未登录并跳到登录页 |
+| 导航栏右侧 | 先显示 “Sign in”，恢复后又变成头像，会闪一下 |
+| 车辆详情 | 卖家和 Admin 查看未发布的车辆需要 Token；不带 Token 的请求返回 404 并被 TanStack Query 缓存，Token 到达后也不会重新请求 |
+
+#### 3.2 只在依赖登录结果的地方等待
+
+`AuthInitializer` 只负责调用 `initialize()`，直接渲染 `children`。上面三处各自读取 `isInitializing`：路由守卫在恢复期间显示等待状态；导航栏右侧显示一个和头像同样大小的占位；车辆详情用 TanStack Query 的 `enabled` 推迟请求，`enabled` 为 `false` 时查询不会执行：
+
+```tsx
+useQuery({
+  queryKey: ["car", carId],
+  queryFn: () => carsApi.getById(carId),
+  enabled: !isNaN(carId) && !isInitializing,
+});
+
+// 查询被推迟时 isLoading 也是 false，需要同时判断 isInitializing，
+// 否则恢复期间会误显示 "Car not found"
+if (isInitializing || isLoading) return <LoadingState />;
+```
+
+#### 3.3 统一的等待提示
+
+等待状态由新增的 `LoadingState` 组件统一显示：先显示 “Loading...”，挂载 5 秒后仍在等待，就换成 “This is taking longer than usual. Please wait…”。计时器在 `useEffect` 中创建，组件卸载时由清理函数清除：
+
+```tsx
+useEffect(() => {
+  const timer = window.setTimeout(() => setIsSlow(true), 5000);
+  return () => window.clearTimeout(timer);
+}, []);
+```
+
+首页列表已经有骨架屏，前几秒不需要重复提示，因此使用 `<LoadingState delayed />`：前 5 秒不渲染，等待变长后才出现说明。
+
+#### 3.4 验证结果
+
+`ProtectedRoute` 新增“恢复期间显示等待状态、不跳转登录页”的用例，测试全部通过。在本地模拟 API 延迟时，页面布局在等待期间正常显示，超过 5 秒后出现说明文字。
+
+### 4. 把设计 Token 接入 Tailwind 主题
+
+检查结论中的第一类问题是视觉规格分散：Token 写在 `:root` 中，只是普通的 CSS 变量，组件只能通过内联 `style` 或 `bg-[var(--color-surface)]` 这样的任意值类名使用它们。这一部分只改变 Token 的接入方式，外观保持不变。
+
+#### 4.1 在 `@theme` 中注册 Token
+
+Tailwind v4 会根据 `@theme` 中变量名的前缀生成工具类：`--color-surface` 生成 `bg-surface`、`text-surface` 等，`--radius-lg` 生成 `rounded-lg`，`--shadow-card` 生成 `shadow-card`，`--font-display` 生成 `font-display`。把 Token 从 `:root` 移到 `@theme` 中，组件就能直接使用这些类名：
+
+```css
+@theme static {
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-display: "DM Serif Display", Georgia, serif;
+  --color-primary: #1c1c1e;
+  --color-surface: #ffffff;
+  --radius-lg: 14px;
+  ...
+}
+```
+
+圆角变量与 Tailwind 默认主题中的变量同名，会覆盖默认值。`static` 让所有变量都输出到 `:root`，包括没有被类名用到的变量，因为全局样式和图表配置仍然直接用 `var()` 读取它们。shadcn/ui 初始化时留下的另一套 HSL 变量（`--background`、`--primary` 等）已经不再使用，一并删除。
+
+#### 4.2 用主题类名替换内联样式
+
+组件中的内联样式和任意值类名改写为主题类名，以导航栏为例：
+
+```tsx
+// 改写前
+<header
+  className="sticky top-0 z-50 border-b"
+  style={{ backgroundColor: "var(--color-surface)", boxShadow: "var(--shadow-sm)" }}
+>
+
+// 改写后
+<header className="sticky top-0 z-50 border-b bg-surface shadow-sm">
+```
+
+不属于项目 Token 的调色板颜色也换成 Token，例如危险按钮的 `hover:bg-red-700` 改为 `hover:bg-danger/90`，即 `danger` 颜色加 90% 不透明度。未被引用的 Geist 字体依赖随之删除。
+
+#### 4.3 让元素基础样式退到 `@layer base`
+
+Tailwind v4 的工具类位于 CSS 层 `@layer utilities` 中，而写在任何层之外的样式，优先级高于所有层中的样式。`index.css` 中的 `a { color: inherit; }`、`h1` 字体等元素样式原本写在层外，会覆盖链接上的 `text-accent` 和标题上的字体类名。把它们移入 `@layer base` 后，由于 `base` 层排在 `utilities` 层之前，工具类就能覆盖它们。
+
+#### 4.4 约定标题字号和页面宽度
+
+标题只保留三档，用 `@utility` 定义成类名：`page-title`（页面 h1）、`section-title`（区块 h2）和 `card-title`（卡片 h3）。`@utility` 定义的类名和 Tailwind 自带的工具类一样位于 `utilities` 层，可以加 `sm:` 等前缀：
+
+```css
+@utility page-title {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  line-height: var(--text-2xl--line-height);
+  font-weight: 400;
+  color: var(--color-text-primary);
+}
+```
+
+页面宽度只保留两种：浏览类页面使用 `Layout` 中的 `max-w-7xl`，发布和编辑车辆的表单页面收窄到 `max-w-3xl`。
+
+#### 4.5 验证结果
+
+组件源码中的内联 `style` 从 220 处减少到 1 处，`[var(--...)]` 任意值类名从 85 处减少到 2 处。剩下的内联样式是拖拽排序时实时计算的 `transform`，无法写成固定类名；剩下的任意值类名在导航链接的样式函数中。Lint、Build 和前端测试均通过。
+
+### 5. 统一格式与基础部件
+
+检查结论中的第二类问题是车辆卡片各写各的。卡片中重复的还有三样更小的部分：价格、里程和日期的格式，状态标签，以及封面图。这一节把它们各自收拢为一份实现。
+
+#### 5.1 用 `Intl` 固定新西兰格式
+
+价格和里程在 16 处直接调用 `toLocaleString()`。不传地区参数时，结果取决于访问者浏览器的语言设置，`$` 也是手动拼接的。JavaScript 内置的 `Intl` 可以按指定地区格式化：`NumberFormat` 处理数字和货币，`DateTimeFormat` 处理日期，`RelativeTimeFormat` 生成 “3 days ago” 这样的相对时间。新增的 `lib/format.ts` 固定使用 `"en-NZ"`：
+
+```ts
+// 格式化器在模块中创建一次，之后重复使用
+const priceFormatter = new Intl.NumberFormat("en-NZ", {
+  style: "currency",
+  currency: "NZD",
+  maximumFractionDigits: 0,
+});
+
+// 18000 → "$18,000"
+export function formatPrice(value: number): string {
+  return priceFormatter.format(value);
+}
+```
+
+同一文件还提供 `formatMileage`（`110,000 km`）、`formatDate`（`12 Dec 2026`）和 `formatRelativeTime`。`formatRelativeTime` 按距今的远近选择天、月或年为单位，并接收一个可选的 `now` 参数：测试时传入固定时间，结果就不会随运行日期变化。组件中的 `toLocaleString()` 全部改为调用这些函数。
+
+#### 5.2 一个状态标签覆盖车辆和订单
+
+My Listings、My Purchases 和 My Sales 各有一张状态对照表；详情页只区分 `Published` 和其他两种颜色，并直接显示后端的原始值 `PendingReview`。车辆状态和订单状态的取值互不重复，可以放进同一张表，由 `StatusBadge` 显示：
+
+```tsx
+// 进行中 = warning，成功 = success，结束或无效 = 灰色
+const STATUS_STYLES: Record<CarStatus | OrderStatus, { label: string; className: string }> = {
+  Draft: { label: "Draft", className: "bg-primary-light text-text-secondary" },
+  PendingReview: { label: "Pending", className: "bg-warning-light text-warning" },
+  Published: { label: "Published", className: "bg-success-light text-success" },
+  ...
+  Completed: { label: "Completed", className: "bg-success-light text-success" },
+  Cancelled: { label: "Cancelled", className: "bg-border text-text-secondary" },
+};
+```
+
+`Record<K, V>` 要求 `K` 中的每个值都有对应的键，漏掉任何一种状态都会在编译时报错。
+
+#### 5.3 封面图和无图占位
+
+车辆卡片、首页横版卡片和 My Listings 卡片各自判断“有图显示 `<img>`，无图显示占位”，收藏页则没有封面图。`CarThumbnail` 统一处理这一判断：它接收 `src`、`alt` 和 `loading`，尺寸和宽高比由使用方通过 `className` 传入，因此同一个组件既能用于卡片大图，也能用于小缩略图。图片默认懒加载，首屏图片可以传入 `loading="eager"`。
+
+#### 5.4 验证结果
+
+组件中不带参数的 `toLocaleString()` 从 16 处减少到 0 处。`format.test.ts` 覆盖四个格式函数，`StatusBadge.test.tsx` 覆盖 `PendingReview` 显示为 `Pending` 以及订单状态共用组件，测试全部通过。
+
+### 6. 统一车辆卡片
+
+有了共享的格式函数、`StatusBadge` 和 `CarThumbnail`，就可以把列表中的车辆卡片合并成一个组件。首页列表使用 `CarCard`，My Listings 使用另一个 `ListingCard`，收藏页则在页面中手写卡片。三处的区别其实只在于：卡片上要不要显示状态、底部要不要放操作按钮，以及整张卡片能不能点进详情页。
+
+#### 6.1 用插槽属性区分各页面的差异
+
+`CarCard` 的主体固定为封面图、品牌、年份、标题、价格、里程和发布时间，各页面的差异通过三个可选属性传入：
+
+| 属性 | 作用 | 使用场景 |
+| --- | --- | --- |
+| `badge` | 显示在图片左上角的内容 | My Listings 的审核状态，收藏页中已经不在售的车辆状态 |
+| `actions` | 显示在卡片底部的内容 | My Listings 草稿的 Edit、Submit 和删除按钮，收藏页的 Remove 按钮 |
+| `linkToDetail` | 整张卡片是否链接到详情页，默认为 `true` | 收藏的车辆已经不在售时传 `false`，因为非卖家打开不在售车辆的详情页只会得到 “Car not found” |
+
+`badge` 和 `actions` 的类型是 `ReactNode`，页面可以传入任意 JSX，这种“组件留出位置、由使用方决定填入什么”的属性通常称为插槽。这样卡片不需要知道 My Listings 或收藏页的业务规则，规则留在页面中。
+
+卡片的链接只包住主体，操作区放在链接外面：
+
+```tsx
+<article className={cn("... rounded-lg border border-border bg-surface shadow-card", linkToDetail && "group card-hover")}>
+  {linkToDetail ? (
+    <Link to={`/cars/${car.id}`} className="block flex-1">{body}</Link>
+  ) : (
+    <div className="flex-1">{body}</div>
+  )}
+
+  {actions && <div className="border-t border-border px-4 py-3">{actions}</div>}
+</article>
+```
+
+按钮嵌在 `<a>` 里既不是合法的 HTML，点击时也会同时触发页面跳转。悬停效果 `group card-hover` 只在卡片可点击时加上，没有链接的卡片不会给出“可以点”的提示。
+
+My Listings 的用法如下，只有草稿才传入操作按钮：
+
+```tsx
+<CarCard
+  car={car}
+  badge={<StatusBadge status={car.status} />}
+  actions={car.status === "Draft" && ( /* Edit、Submit、Delete */ )}
+/>
+```
+
+`ListingCard` 和收藏页的手写卡片随之删除。
+
+#### 6.2 统一卡片网格
+
+三个页面和它们的骨架屏原来各写一套网格，间距有 `gap-4`、`gap-6` 和 `gap-8` 三种。My Listings 的骨架屏和真实内容使用不同的间距，加载完成时布局会跳动一次。新增的 `CarGrid` 只负责网格布局，列表和骨架屏都放在其中：
+
+```tsx
+export default function CarGrid({ children }: { children: ReactNode }) {
+  return (
+    <div className="mx-auto grid w-full max-w-3xl grid-cols-1 justify-items-center gap-6 sm:grid-cols-2 xl:max-w-none xl:grid-cols-3">
+      {children}
+    </div>
+  );
+}
+```
+
+#### 6.3 详情页的卖家操作与草稿规则一致
+
+API 只允许编辑和提交草稿：`CarService` 在更新和提交审核时都会检查车辆是否为 `Draft`。详情页却对卖家始终显示 “Edit Listing”，已发布的车辆点进去只会看到“当前状态不能编辑”的提示；草稿的 “Submit for Review” 按钮也没有绑定点击事件。
+
+详情页改为用 `canEditDraft` 判断，只对草稿显示这两个按钮，并为提交审核绑定请求：
+
+```tsx
+const canEditDraft = isOwner && car.status === "Draft";
+```
+
+提交成功后，失效 `["car", carId]` 和 `["my-listings"]` 两个查询，详情页和 My Listings 中的状态都会刷新为 Pending。操作区没有任何按钮时整块不显示，已发布车辆的卖家和 Admin 不会看到一块空的操作区。
+
+#### 6.4 验证结果
+
+`CarCard` 的测试增加了插槽用例：传入的 `badge` 会显示在卡片中，`actions` 中的按钮不在链接内；`linkToDetail` 为 `false` 时卡片中没有链接。`CarCard` 的 6 个用例全部通过。
+
+### 7. 统一订单行
+
+My Purchases 和 My Sales 是同一种数据的两个视角，但各自写了一份订单行：只有标题、状态、价格和交易对方的文字，没有车辆图片，也看不出下单时间。统一订单行之前，需要先让订单接口返回车辆封面图。
+
+#### 7.1 订单响应增加封面图和评价标记
+
+订单列表查询的投影本来就会读取每辆车排序第一的图片，只是在映射为 `OrderResponse` 时没有带出去。`OrderResponse` 增加两个字段：
+
+```csharp
+// 车辆封面图（排序第一的图片），车辆没有图片时为 null
+public string? CarCoverImageUrl { get; set; }
+
+// 这笔订单是否已有评价；能否评价仍由 ReviewService 校验
+public bool HasReview { get; set; }
+```
+
+`CarCoverImageUrl` 直接在映射时取已加载的第一张图片。`HasReview` 需要查询 `Reviews` 表，而 `Order` 实体没有指向 `Review` 的导航属性。如果在映射每笔订单时分别查询一次，一页 10 笔订单就要额外发出 10 条 SQL，这种“列表查询 1 次，再为每一项各查 1 次”的情况称为 N+1 查询。
+
+因此在 Repository 中增加一个批量方法，一次查出这一页订单中哪些已经有评价：
+
+```csharp
+public async Task<HashSet<int>> GetReviewedOrderIdsAsync(
+    List<int> orderIds,
+    CancellationToken cancellationToken = default)
+{
+    var reviewedIds = await _context.Reviews
+        .AsNoTracking()
+        .Where(r => orderIds.Contains(r.OrderId))
+        .Select(r => r.OrderId)
+        .ToListAsync(cancellationToken);
+
+    return reviewedIds.ToHashSet();
+}
+```
+
+`orderIds.Contains(...)` 会被 EF Core 翻译成 SQL 的 `WHERE OrderId IN (...)`。返回 `HashSet<int>` 是为了让映射时判断“这笔订单在不在集合中”的速度不随集合大小变化。`OrderService` 的买家和卖家订单列表都先调用这个方法，再逐条映射：
+
+```csharp
+var reviewedOrderIds = await _orderRepository.GetReviewedOrderIdsAsync(
+    orders.Select(o => o.Id).ToList(), cancellationToken);
+
+return orders
+    .Select(o => MapToResponse(o, reviewedOrderIds.Contains(o.Id)))
+    .ToList();
+```
+
+这两个字段只在响应中新增，原有字段不变，数据库表结构也不变。
+
+#### 7.2 买家和卖家共用 `OrderRow`
+
+两个页面的订单行只在一处不同：买家要看卖家是谁，卖家要看买家是谁。`OrderRow` 用 `perspective` 属性区分这一点，操作按钮仍由页面通过 `actions` 传入：
+
+```tsx
+interface OrderRowProps {
+  order: Order;
+  perspective: "buyer" | "seller";
+  actions?: ReactNode;
+}
+```
+
+订单行左侧是 `CarThumbnail` 显示的封面图，中间是车辆标题、`StatusBadge` 和交易对方，右侧是价格、下单日期和操作按钮。订单行不链接到车辆详情页：下单后车辆变为 Sold，详情页只对卖家和 Admin 开放，买家点进去只会得到 “Car not found”。
+
+同一文件还提供 `OrderRowSkeleton`，缩略图和左右两栏的位置与 `OrderRow` 一致，数据到达时布局不会跳动。My Purchases 和 My Sales 原来各自的订单行和状态对照表随之删除。
+
+#### 7.3 验证结果
+
+`OrderServiceTests` 增加了买家订单列表的用例：两笔订单都返回排序第一的封面图，只有已有评价的那一笔 `HasReview` 为 `true`。`OrderRow` 的测试检查封面图、价格、状态和下单日期的显示，两种视角分别显示卖家和买家，以及订单行不包含链接。后端 `OrderServiceTests` 和前端 `OrderRow` 测试全部通过。
+
+### 8. 买家评价卖家
+
+检查结论中的第三类问题是买家流程的缺口：后端已经提供评价接口，前端却没有任何页面使用它们。订单行有了 `HasReview` 之后，就可以在前端补齐评价功能。
+
+#### 8.1 评价记在卖家名下
+
+现有的评价模型中，每条评价关联一笔订单，评价人是买家，被评价人是卖家，评价的对象是卖家本人，而不是某一辆车。接口也是按这个模型设计的：
+
+| 接口 | 权限 | 作用 |
+| --- | --- | --- |
+| `POST /reviews` | 需要登录 | 为一笔订单提交评价；`ReviewService` 校验提交人是这笔订单的买家、订单已完成、每笔订单只能评价一次 |
+| `GET /reviews/seller/{id}` | 公开 | 返回卖家的平均分、评价数量和全部评价 |
+
+因此前端分成两部分：买家在已完成的订单上评价卖家；任何人都可以在车辆详情页看到卖家的评分，并进入卖家页查看每一条评价。三条评价规则继续只由 API 判断，前端只决定入口是否显示。
+
+#### 8.2 补充卖家页需要的数据
+
+卖家页可以通过链接直接打开，页面只知道地址中的卖家 Id，因此 `SellerRatingResponse` 增加卖家名称和注册时间，`ReviewResponse` 增加对应的车辆标题，让读者知道每条评价来自哪一笔交易：
+
+```csharp
+// SellerRatingResponse
+public string SellerUsername { get; set; } = string.Empty;
+public DateTime MemberSince { get; set; }
+
+// ReviewResponse
+public string CarTitle { get; set; } = string.Empty;
+```
+
+`ReviewService` 先按 Id 读取卖家，卖家不存在时抛出 `UserNotFoundException`，由全局异常处理返回 404，而不是返回一份评分为 0 的结果。查询评价时通过 `Include(r => r.Order).ThenInclude(o => o.Car)` 一起读取订单对应的车辆，并使用 `AsNoTracking()` 进行只读查询。
+
+#### 8.3 在已完成的订单上评价卖家
+
+My Purchases 中，订单已完成且 `hasReview` 为 `false` 时，订单行显示 “Review seller” 按钮，点击后打开 `ReviewDialog`。表单的校验规则与后端请求保持一致：评分为 1–5，评论可选，最多 500 字。
+
+评分使用一组原生 radio，每个选项显示为一颗星，radio 本身用 `sr-only` 在视觉上隐藏。原生 radio 自带方向键切换和屏幕阅读器朗读，不需要额外代码。radio 的值总是字符串，所以 Zod 按字符串 `"1"`–`"5"` 校验，提交时再转成数字：
+
+```tsx
+const reviewSchema = z.object({
+  rating: z.enum(["1", "2", "3", "4", "5"], { error: "Please choose a rating" }),
+  comment: z.string().max(500, "Comment must not exceed 500 characters").optional(),
+});
+```
+
+提交成功后失效两个查询：`["my-purchases"]` 刷新后，这笔订单的 `hasReview` 变为 `true`，按钮消失；`["seller-rating", sellerId]` 刷新后，卖家的平均分随之更新。
+
+#### 8.4 卖家评分和卖家页
+
+车辆详情页的卖家信息改为一个指向 `/sellers/{sellerId}` 的链接，其中的 `SellerRating` 显示平均分和评价数量，没有评价时显示 “No reviews yet”。
+
+新增公开路由 `/sellers/:id` 对应的 `SellerProfilePage`，页面依次显示：
+
+- 卖家名称、平均分、评价数量和 “Member since” 月份；
+- 5 星到 1 星各有几条评价，直接用返回的评价列表在前端统计，不需要额外的接口；
+- 每条评价的评价人、星级、日期、评论和对应的车辆。
+
+`SellerRating` 和卖家页使用同一个查询 Key `["seller-rating", sellerId]`，两处共享 TanStack Query 的缓存；评价提交后让这个 Key 失效，两处都会刷新。
+
+#### 8.5 API 时间按 UTC 解析
+
+评价日期和注册时间来自 API。数据库保存的是 UTC 时间，但读出后没有时区标记，返回的是 `"2026-12-11T20:33:06"` 这样的字符串。浏览器会把没有标记的时间当作本地时间，在新西兰与实际时间相差 13 小时。`lib/format.ts` 中增加 `parseApiDate`，末尾没有 `Z` 时先补上，按 UTC 解析；所有格式函数都改用它创建 `Date`：
+
+```ts
+export function parseApiDate(isoDate: string): Date {
+  return new Date(isoDate.endsWith("Z") ? isoDate : `${isoDate}Z`);
+}
+```
+
+#### 8.6 验证结果
+
+后端 `ReviewServiceTests` 覆盖三种情况：有评价时返回平均分、卖家信息和车辆标题；没有评价时评分为 0；卖家不存在时抛出 `UserNotFoundException`。前端测试覆盖评价表单在未选择评分时不提交、选择后提交正确的订单 Id、评分和评论，`SellerRating` 的两种显示，以及卖家页的评价列表和空状态。以上后端和前端测试全部通过。
+
+### 9. 车辆列表排序
+
+检查结论中买家流程的另一个缺口是公开车辆列表不支持排序：结果固定按发布时间排列，买家无法按价格或年份比较。
+
+#### 9.1 后端只接受白名单中的排序值
+
+排序值由客户端传入。如果允许传任意字段名，客户端就能要求 API 按任意列排序，包括没有索引的列；排序值还要参与缓存 Key，取值不受限时，缓存条目的数量也不受限。因此排序只接受四个预先定义的值，即白名单：
+
+```csharp
+public static class CarSortOptions
+{
+    public const string Newest = "newest";
+    public const string PriceAsc = "price-asc";
+    public const string PriceDesc = "price-desc";
+    public const string YearDesc = "year-desc";
+}
+```
+
+`CarQueryRequest.Sort` 使用 `[AllowedValues]` 限制取值，默认值为 `newest`。`AllowedValues` 是 .NET 提供的验证特性，值不在列表中时模型验证失败，`[ApiController]` 会自动返回 400，请求不会进入 Service。
+
+Repository 用 `switch` 把每个排序值对应到一种排序：
+
+```csharp
+var ordered = request.Sort switch
+{
+    CarSortOptions.PriceAsc => query.OrderBy(c => c.Price).ThenByDescending(c => c.CreatedAt),
+    CarSortOptions.PriceDesc => query.OrderByDescending(c => c.Price).ThenByDescending(c => c.CreatedAt),
+    CarSortOptions.YearDesc => query.OrderByDescending(c => c.Year).ThenByDescending(c => c.CreatedAt),
+    _ => query.OrderByDescending(c => c.CreatedAt)
+};
+```
+
+价格或年份相同的车辆，再按发布时间排序。没有这个次要排序时，数据库对相同值的先后顺序没有保证，分页时同一辆车可能在两页中重复出现，或者一辆也不出现。
+
+公开列表的缓存 Key 原本由筛选条件组成。同样的筛选条件按价格排序和按时间排序是两份不同的结果，因此 `sort` 也加入缓存 Key，末尾增加 `:sort{sort}`。
+
+#### 9.2 前端排序控件与 URL 同步
+
+筛选条件已经保存在 URL 参数中，排序也采用同样的方式，刷新页面或分享链接时排序不会丢失。`CarSortSelect` 使用原生 `<select>`，键盘操作和手机上的系统选择器都不需要额外代码。切换排序时更新 URL：
+
+```tsx
+const handleChange = (value: CarSort) => {
+  const next = new URLSearchParams(searchParams);
+  // 默认排序不写进 URL，保持链接简洁
+  if (value === CarSort.Newest) next.delete("sort");
+  else next.set("sort", value);
+  // 排序变了，结果的顺序也变了：回到第 1 页
+  next.delete("page");
+  setSearchParams(next);
+};
+```
+
+URL 中的 `sort` 可能被手动改成任意值。`lib/carSort.ts` 中的 `readCarSort` 读取参数时，只接受白名单中的值，其他值按默认排序处理，避免把无效值发给 API 而得到 400。列表查询把排序值传给 API，同时把它放进查询 Key，不同排序的结果分别缓存。
+
+“Clear filters” 原来会清空所有 URL 参数，排序也随之丢失。清除时改为只保留 `sort`：
+
+```tsx
+const clearFilters = () => {
+  const sort = searchParams.get("sort");
+  setSearchParams(sort ? { sort } : {});
+};
+```
+
+#### 9.3 验证结果
+
+后端 `CarSortTests` 使用 EF Core 的 InMemory 数据库检查四种排序的结果顺序，确认不同排序的缓存 Key 不同，并确认白名单以外的值（如 `title`）无法通过验证。前端测试覆盖排序控件读取 URL、切换时更新 URL 并回到第 1 页、选回默认排序时去掉参数、无效值按默认排序处理，以及清除筛选时保留排序。后端和前端测试全部通过。
+
+### 10. 完善手机端筛选和详情页浏览
+
+列表能够排序之后，浏览流程中还有两处不顺：手机宽度下，五个筛选输入框依次排列，占满了第一屏，车辆要往下滚才能看到；进入车辆详情页后，页面上没有返回结果的入口，看完一辆车也没有继续浏览的去处。
+
+#### 10.1 手机端收起筛选项
+
+`CarFilters` 增加一个 `isOpen` 状态。手机宽度下，筛选项默认隐藏，只显示一个 “Filters” 按钮，点击后展开；`sm` 及以上宽度不显示这个按钮，筛选项始终可见。按钮上带有当前生效的筛选数量，收起时也能知道列表是否经过筛选：
+
+```tsx
+const activeCount = [brand, minPrice, maxPrice, minYear, maxYear].filter(Boolean).length;
+
+<Button
+  variant="outline"
+  className="w-full gap-2 sm:hidden"
+  onClick={() => setIsOpen(!isOpen)}
+  aria-expanded={isOpen}
+  aria-controls="car-filters"
+>
+  Filters{activeCount > 0 && ` (${activeCount})`}
+</Button>
+```
+
+`aria-expanded` 告诉屏幕阅读器这个按钮当前是展开还是收起，`aria-controls` 指向被它控制的筛选区域。
+
+#### 10.2 从详情页返回结果
+
+筛选、排序和页码都保存在 URL 中，所以从详情页返回上一页，就能回到原来的筛选结果和页码。详情页顶部因此增加一个 “Back” 按钮，调用 `navigate(-1)`。
+
+如果详情页是通过分享的链接直接打开的，浏览器历史中没有站内的上一页，`navigate(-1)` 会离开网站。React Router 给直接打开的第一个页面分配的 `location.key` 是 `"default"`，据此区分这两种情况：
+
+```tsx
+const canGoBack = location.key !== "default";
+```
+
+`canGoBack` 为 `true` 时显示 “Back”；否则显示 “Browse cars” 链接，回到车辆列表。
+
+#### 10.3 同品牌推荐
+
+详情页底部新增 `SimilarCars`，推荐同一品牌的其他在售车辆。它直接使用现有的公开列表接口按品牌筛选，取 5 辆，排除当前这辆后最多显示 4 辆，卡片使用 `CarCard`：
+
+```tsx
+const { data } = useQuery({
+  queryKey: ["cars", { page: 1, pageSize: 5, brand }],
+  queryFn: () => carsApi.getPaged({ page: 1, pageSize: 5, brand }),
+});
+
+const cars = (data?.items ?? []).filter((car) => car.id !== excludeCarId).slice(0, 4);
+```
+
+推荐是辅助内容，加载中或没有其他同品牌车辆时整块不显示。
+
+#### 10.4 验证结果
+
+`CarFilters` 的测试检查 “Filters” 按钮显示生效的筛选数量，并控制筛选项的展开；`SimilarCars` 的测试检查推荐中排除了当前车辆、最多显示 4 辆，以及没有其他同品牌车辆时不显示。测试全部通过。
+
+### 11. 把车辆列表从首页分出来
+
+首页 `/` 同时承担两个角色。没有筛选和排序时，它显示 Hero、最新车辆轮播和卖车横幅，下面是车辆列表；只要设置了任何筛选或排序，`isHomepage` 就变为 `false`，这些区块全部隐藏，页面变成只有列表的“浏览模式”。同一个地址根据参数显示成两种不同的页面，而且默认排序是最新发布，列表第一页与上方的最新车辆轮播内容重复。
+
+#### 11.1 独立的车辆列表页
+
+完整的车辆列表、筛选、排序和分页移到新的 `/cars` 页面 `CarsPage`，每页 12 辆。页面顶部是面包屑 “Home › Browse Cars”，标题旁显示结果数量。面包屑用 `<nav aria-label="Breadcrumb">` 包裹，当前页面一项标记为 `aria-current="page"`，屏幕阅读器能识别这是一组导航路径以及当前所在的位置。
+
+所有原来指向首页列表的入口都改为 `/cars`：导航栏的 “Browse Cars”、详情页直接打开时显示的 “Browse cars”、收藏和购买记录为空时的 “Browse cars” 按钮。
+
+#### 11.2 首页改为引导买家进入列表
+
+首页不再显示列表，只负责把买家送到带条件的列表页。页面从上到下依次是：
+
+| 区块 | 内容 | 去向 |
+| --- | --- | --- |
+| Hero | 标题和品牌搜索框 | 输入品牌时到 `/cars?brand=...`，不输入时到 `/cars` |
+| Popular searches | 6 个常见品牌和 3 档预算 | `/cars?brand=Toyota`、`/cars?maxPrice=10000` 等 |
+| Latest listings | 最新发布的 8 辆车，使用 `CarCard` 的轮播 | 卡片进入详情页；下方的 “View all N cars” 到 `/cars` |
+| Why UUcars | 三项已经实现的平台特点：车辆发布前经过审核、卖家评分来自真实买家、可以收藏车辆 | — |
+| 卖车横幅 | 卖车流程说明 | `/cars/new` |
+
+前三块都是找车的入口，从精准到宽泛排列：有明确目标的买家直接搜索品牌，没有目标的买家按品牌或预算进入，只想随便看看的买家浏览最新车辆或查看全部。
+
+Hero 的搜索用 `URLSearchParams` 生成查询字符串，品牌名中的空格等字符会被正确编码：
+
+```tsx
+const handleSearch = (e: React.FormEvent) => {
+  e.preventDefault();
+  const brand = input.trim();
+  if (brand) {
+    navigate(`/cars?${new URLSearchParams({ brand })}`);
+  } else {
+    navigate("/cars");
+  }
+};
+```
+
+Popular searches 的入口来自两个常量数组，用 `map` 渲染为链接，预算入口使用列表页已有的 `maxPrice` 参数：
+
+```tsx
+const BRANDS = ["Toyota", "Mazda", "Nissan", "Honda", "Subaru", "Suzuki"];
+const BUDGETS = [
+  { label: "Under $5k", maxPrice: 5000 },
+  { label: "Under $10k", maxPrice: 10000 },
+  { label: "Under $20k", maxPrice: 20000 },
+];
+```
+
+最新车辆轮播改用 `CarCard`，手机上一次显示一张完整的卡片，平板两张，桌面四张；原来轮播使用的横版卡片 `CarCardHorizontal` 不再被引用，随之删除。
+
+#### 11.3 页脚和其他页面的返回入口
+
+页脚增加 Browse、Sell 和 Account 三列站内链接，链接到全部车辆、预算入口、发布车辆、My Listings、收藏和购买记录，全部指向已有的页面；需要登录的页面会先跳到登录页。
+
+车辆详情页之外，还有三个页面缺少返回方式，分别加上返回链接：
+
+- 卖家页使用与车辆详情页相同的判断：从站内进入时显示 “Back”，直接打开链接时显示 “Browse cars”；
+- 发布车辆和编辑车辆页显示 “Back to My Listings”。
+
+#### 11.4 验证结果
+
+`HeroBanner` 的测试检查输入 “Land Rover” 后跳转到 `/cars?brand=Land+Rover`，不输入时跳转到 `/cars`；`PopularSearches` 的测试检查品牌和预算入口的链接地址。测试全部通过。
+
+### 12. 确定统一的视觉规则
+
+页面结构确定后，把各页面放在一起看，视觉上的不一致很明显：同样是跳转按钮，有的是小号黑色、有的是大号描边、有的是手写的红色胶囊；衬线字体的标题和价格有的加粗、有的不加粗；面板有的带渐变、有的是纯色，圆角从 6px 到 20px 都有。前面的 Token 只统一了“用什么值”，还需要约定“在什么地方用哪个值”。这一部分为按钮、字体、面板和图标各确定一条规则。
+
+#### 12.1 按钮：关键操作用品牌红
+
+每个页面最关键的那一个操作使用品牌红的 `accent` 按钮，次要操作使用描边按钮，删除、取消等危险操作继续使用 `danger`：
+
+| 页面 | 红色按钮 |
+| --- | --- |
+| 首页 | Hero 的 “Search”、轮播下的 “View all N cars”、卖车横幅的 “Start a listing” |
+| 车辆详情 | “Buy Now”，未登录时为 “Sign in to purchase”；下单确认弹窗的 “Confirm Purchase” |
+| 发布和编辑车辆 | 表单的提交按钮 |
+| 认证页面 | 登录、注册、忘记密码、重置密码的提交按钮，以及邮箱验证成功后的 “Sign in” |
+| 其他 | 导航栏的 “Get started” 和 “Sell a Car”、My Listings 的 “New Listing”、评价弹窗的提交按钮、404 页的 “Back to Home” |
+
+列表中每一行都有的按钮，例如 My Listings 每辆草稿的 Submit、My Sales 每笔订单的 “Mark Complete”，不使用红色，否则一页中会出现很多个红色按钮，失去“这里最重要”的含义。
+
+跳转链接统一用共用的 `Button` 加 `asChild` 渲染，尺寸和圆角由 `Button` 决定，不再手写一套按钮样式：
+
+```tsx
+<Button asChild variant="accent">
+  <Link to="/cars/new">
+    Start a listing
+    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+  </Link>
+</Button>
+```
+
+#### 12.2 字体：衬线字体只用常规粗细
+
+项目从 Google Fonts 只加载了 DM Serif Display 的常规粗细 400。给它加 `font-bold` 时，字体文件里没有粗体，浏览器只能把笔画硬描粗，这种“假加粗”会让文字发糊。Logo、卖车横幅标题和卡片价格都去掉 `font-bold`，衬线字体一律使用 400。
+
+价格原来有四种写法。`index.css` 中增加 `price` 工具类，统一价格的字体和颜色，字号由使用的位置决定，卡片和订单行用 `text-xl`，详情页用 `text-2xl`：
+
+```css
+@utility price {
+  font-family: var(--font-display);
+  font-weight: 400;
+  color: var(--color-accent);
+}
+```
+
+认证页面和 404 页的标题统一使用 `page-title`；图片上传组件中 10px 的小字改为 `text-xs`。
+
+#### 12.3 圆角、面板和渐变
+
+圆角 Token 收小为 4、6、8、12px。首页的面板统一使用 8px 的 `rounded-lg`，与车辆卡片一致。订单列表和卖家页的评价列表改为一个外框加分隔线，每一行不再各自带边框。
+
+面板一律使用纯色背景，靠颜色区分相邻区块：首页的 Popular searches 和 Why UUcars 使用浅灰 `primary-light`，卖车横幅使用浅粉 `accent-light`，详情页的同品牌推荐与首页面板相同。渐变只用于压在图片上的蒙层：
+
+- Hero 的蒙层中间深、上下浅，中间保证标题和说明文字的对比度，顶部和底部露出图片本身的颜色。图片使用 `object-bottom` 对齐底部，搜索框下方留出空间，让图片底部的车辆显示出来；
+- 卖车横幅的图片从左到右渐变为面板的浅粉色，图片和文字区之间没有生硬的分界线。
+
+首页区块标题改为“小标签 + 标题 + 短红线”的结构：标题上方是红色大写的 `eyebrow` 小标签，标题使用 `section-title text-xl`，下方是一条 40px 宽的短红线。
+
+#### 12.4 图标、导航栏和页脚
+
+图标颜色按用途区分：
+
+| 用途 | 颜色 |
+| --- | --- |
+| 导航、页脚链接和首页区块中的图标 | 品牌红 `text-accent` |
+| 卡片中的年份、里程等辅助信息 | 跟随旁边的灰色文字 |
+| 按钮中的图标 | 跟随按钮文字，红色按钮中为白色 |
+| 评分星星、错误提示 | 语义色 `warning`、`danger` |
+
+导航栏和页脚使用同样的浅灰背景，把页面内容夹在中间。桌面端导航链接前加上图标，当前页面的下划线改为品牌红；页脚顶部是一条 2px 的品牌红细线，三列链接前也带有图标。导航栏右侧的顺序是 “Sell a Car”、通知铃铛、头像：铃铛和头像都属于个人账户，放在一起，红色按钮单独在左。
+
+Admin 统计面板饼图的第一个颜色原来写死为 `#c0392b`，改为引用 `var(--color-accent)`，修改主题色时图表会跟着变化。
+
+#### 12.5 认证页和其他细节
+
+登录和注册页的卡片上方有 Logo、标题和背景装饰，而忘记密码、重置密码和邮箱验证页只有一张白色卡片，标题写在卡片里。五个页面属于同一个流程，外观却不一样，同样的外壳代码也在登录和注册页中各写了一遍。
+
+新增的 `AuthPageLayout` 组件负责这层外壳：背景装饰、Logo、标题和说明、白色卡片，以及卡片下方的一行链接。各页面只传入自己的标题和卡片内容：
+
+```tsx
+interface AuthPageLayoutProps {
+  title: string;
+  description: ReactNode;
+  children: ReactNode; // 卡片里的表单、提示文字或按钮
+  footer?: ReactNode; // 卡片下方的链接，例如 "Don't have an account?"
+}
+```
+
+五个认证页面都改用这个组件，表单的间距、错误提示的字号和按钮大小也随之与登录页一致。邮箱验证页的加载、成功和失败三种状态，分别传入不同的标题、说明和按钮。
+
+此外还有三处细节：
+
+- 认证页的 Logo 原来使用 `Car` 图标，改为与导航栏相同的 `CarFront`；
+- 卖家页和个人中心页顶部的大头像由方形改为圆形，与导航栏和详情页的头像一致；
+- 品牌和型号是卖家自己输入的，可能是小写的 “nissan”。卡片的品牌标签、详情页的品牌和型号在显示时加上 `capitalize`，把每个单词的首字母变为大写，不修改数据。详情页的里程不加，否则 “km” 会变成 “Km”。
+
+#### 12.6 验证结果
+
+在浏览器中读取计算样式确认：首页的三个红色按钮高度均为 40px、圆角 6px，背景为 `#c0392b`；卡片价格为 DM Serif Display 20px、粗细 400，详情页价格为 24px；认证页标题与登录页一样为 DM Serif Display 24px。忘记密码页和直接打开的邮箱验证页都使用了与登录页相同的外壳；详情页的品牌和型号显示为 “Nissan” 和 “Colt”。前端全部测试通过。
+
+### 13. 合并与发布
+
+Step 76 的代码和文档都在 `feature/v3-ui-upgrade` 上完成。发布沿用 Step 73 建立的流程：功能分支先合并到 `develop`，再通过 `develop → main` 的 Pull Request 发布；`main` 的 CI 通过后，CD 基于同一个 Release SHA 构建前端和后端，并部署到 Azure。每一步都有通过条件，任何一步未通过就停在这里定位问题，不进入下一步。
+
+#### 13.1 本地检查
+
+Step 76 同时修改了后端响应、查询参数和大量前端组件，提交前运行完整的本地检查：
+
+```bash
+dotnet build
+dotnet test
+
+cd uucars-web
+npm run lint
+npm test -- --run
+npm run build
+cd ..
+git status --short
+```
+
+通过条件：后端编译成功并通过全部测试；前端 Lint 没有错误，组件测试全部通过，Production Build 成功；工作区中没有 Secret、构建产物或临时文件。
+
+#### 13.2 功能分支和 `develop` 的 CI
+
+把功能分支推送到远程。CI 对所有分支的 push 都会运行：
+
+```bash
+git push -u origin feature/v3-ui-upgrade
+```
+
+通过条件：Backend Build & Tests、Frontend Build & Tests 和 E2E Tests 三个 Job 全部成功。E2E 覆盖注册、发布、审核、下单等现有真实流程，用来确认这一步的界面和接口改动没有破坏它们。
+
+使用 `--no-ff` 合并到 `develop`，保留功能分支作为一个整体的合并记录：
+
+```bash
+git switch develop
+git pull --ff-only origin develop
+git merge --no-ff feature/v3-ui-upgrade -m "merge: v3 UI upgrade into develop"
+git push origin develop
+```
+
+通过条件：`develop` 上的 CI 再次全部成功。
+
+#### 13.3 通过发布 PR 部署
+
+在 GitHub 上创建 `develop → main` 的 Pull Request。
+
+通过条件：PR 的 Validate Release Source、Backend、Frontend 和 E2E 全部成功后，使用 **Create a merge commit** 合并。`main` 的 CI 成功后，CD 构建前端 Artifact 和后端 Image，用 Image Digest 部署 API，并把前端发布到 Azure Static Web Apps。CD 最后的 Production Smoke Test 检查公开车辆接口、前端入口和 `release.json`，三者都必须成功。
+
+#### 13.4 生产验收
+
+自动的 Smoke Test 只检查接口和入口能否访问，Step 76 改动的页面和接口还需要人工验收。验收只做读取和浏览，不在生产环境创建车辆、订单或评价：
+
+| 验收项 | 通过条件 |
+| --- | --- |
+| 首页 | Hero 搜索、Popular searches、最新车辆轮播、Why UUcars 和卖车横幅正常显示；搜索和快捷入口跳转到带条件的 `/cars` |
+| 车辆列表 | `/cars` 的筛选、四种排序和分页正常；排序后刷新页面，排序方式保留 |
+| 排序参数 | 生产 API 的 `GET /cars?sort=price-asc` 返回 200 且按价格从低到高排列；`GET /cars?sort=title` 返回 400 |
+| 车辆详情 | 买家看不到审核状态；卖家评分、同品牌推荐和返回入口正常 |
+| 卖家页 | 从详情页进入 `/sellers/{id}`，显示评分分布和评价列表；直接打开链接时显示 “Browse cars” |
+| 冷启动 | API 缩容后重新访问，页面布局先显示，等待超过 5 秒时出现说明文字 |
+| 手机宽度 | 首页、车辆列表和详情页的布局正常，筛选项收起在 “Filters” 按钮中 |
+| 发布一致性 | 前端 `release.json`、后端 Image 和 CD Run 对应同一个 Release SHA |
+
+线上明显的测试数据，通过 Admin 管理功能处理，不直接修改数据库。任何一项未通过，都保留当前 Revision 和日志进行定位，不创建 `v3.4` Tag。
+
+#### 13.5 创建 v3.4 里程碑
+
+生产验收全部通过后，在 `main` 的发布 Merge Commit 上创建并推送 Tag：
+
+```bash
+git switch main
+git pull --ff-only origin main
+git tag -a v3.4 -m "release: v3.4"
+git push origin v3.4
+```
+
+把发布提交快进同步回 `develop`，`develop` 作为长期分支保留：
+
+```bash
+git switch develop
+git pull --ff-only origin develop
+git merge --ff-only main
+git push origin develop
+```
+
+通过条件：本地与远程的 `main`、`develop` 都包含 `v3.4`。确认后删除功能分支：
+
+```bash
+git branch -d feature/v3-ui-upgrade
+git push origin --delete feature/v3-ui-upgrade
+```

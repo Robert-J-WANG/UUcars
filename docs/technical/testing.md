@@ -10,8 +10,10 @@ dotnet build
 dotnet test
 ```
 
-The test project contains xUnit service tests and SQL Server-backed integration
-tests. `ApiIntegrationTestFactory` uses Testcontainers to start a temporary SQL
+The test project contains xUnit service and repository tests, some of which use
+the EF Core InMemory provider, and SQL Server-backed integration tests. The
+repository tests cover the published-list sort options, their cache keys and the
+rejection of values outside the allowed list. `ApiIntegrationTestFactory` uses Testcontainers to start a temporary SQL
 Server and `WebApplicationFactory` to host the API in Testing. Docker must be
 available for the integration tests. The factory replaces email, storage, cache,
 Google-token validation and background jobs with test doubles; it does not test
@@ -29,8 +31,9 @@ npm run test:coverage
 ```
 
 `build` runs TypeScript checking and a Vite production build. Vitest and React
-Testing Library cover the component suites under `src/test/`; this is not a
-claim of complete application coverage. Existing files under `coverage/` are
+Testing Library cover the suites under `src/test/`: shared components, the
+formatting helpers in `lib/` and selected pages such as sign-in and the seller
+profile. This is not a claim of complete application coverage. Existing files under `coverage/` are
 saved report output, not proof of a fresh passing test run.
 
 For opt-in production bundle analysis:
