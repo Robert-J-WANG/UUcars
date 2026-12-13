@@ -12,6 +12,10 @@ import {
   Heart,
   PlusCircle,
   ListFilter,
+  Search,
+  List,
+  ShieldCheck,
+  Tag,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { Button } from "@/components/ui/button";
@@ -28,8 +32,35 @@ import { cn } from "@/lib/utils";
 import { authApi } from "@/api";
 import NotificationBell from "./NotificationBell";
 
+// 页脚的三列链接。图标和站内其他地方保持一致：
+// 浏览用放大镜（同导航栏），预算用价签（同首页 Popular searches），
+// 发布用加号（同 Sell a Car），我的车辆用列表（同导航栏）
+const FOOTER_COLUMNS = [
+  {
+    title: "Browse",
+    links: [
+      { label: "All cars", to: "/cars", icon: Search },
+      { label: "Under $10k", to: "/cars?maxPrice=10000", icon: Tag },
+    ],
+  },
+  {
+    title: "Sell",
+    links: [
+      { label: "Start a listing", to: "/cars/new", icon: PlusCircle },
+      { label: "My listings", to: "/profile/listings", icon: List },
+    ],
+  },
+  {
+    title: "Account",
+    links: [
+      { label: "Saved cars", to: "/profile/favorites", icon: Heart },
+      { label: "My purchases", to: "/profile/purchases", icon: ShoppingBag },
+    ],
+  },
+];
+
 export default function Layout() {
-  const { user, isAuthenticated, clearAuth } = useAuthStore();
+  const { user, isAuthenticated, isInitializing, clearAuth } = useAuthStore();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const isAdmin = user?.role === "Admin";
@@ -56,48 +87,43 @@ export default function Layout() {
     // ✅ 修复5：flex-col + min-h-screen 让 footer 沉底
     <div className="layout-root">
       {/* ── 导航栏 ── */}
-      {/* ✅ 修复2：sticky + z-50 确保下拉菜单浮在页面内容之上 */}
+      {/* ✅ 修复2：sticky + z-50 确保下拉菜单浮在页面内容之上。
+          背景和页脚一样用浅灰（primary-light），页面上下两端统一 */}
       <header
-        className="sticky top-0 z-50 border-b"
-        style={{
-          backgroundColor: "var(--color-surface)",
-          borderColor: "var(--color-border-strong)",
-          boxShadow: "var(--shadow-sm)",
-        }}
+        className="sticky top-0 z-50 border-b border-border-strong bg-primary-light shadow-sm"
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
           {/* 左侧：Logo + 主导航 */}
           <div className="flex items-center gap-8">
             <NavLink to="/" className="flex items-center gap-2 group">
               <div
-                className="flex h-8 w-8 items-center justify-center rounded-lg transition-opacity group-hover:opacity-90"
-                style={{ backgroundColor: "var(--color-accent)" }}
+                className="flex h-8 w-8 items-center justify-center rounded-sm transition-opacity group-hover:opacity-90 bg-accent"
               >
                 <CarFront className="h-4 w-4 text-white" />
               </div>
               <span
-                className="text-lg font-bold tracking-tight"
-                style={{
-                  color: "var(--color-accent)",
-                  fontFamily: "'DM Serif Display', serif",
-                }}
+                className="text-lg tracking-tight text-accent font-display"
               >
                 UUcars
               </span>
             </NavLink>
 
-            {/* 桌面端导航 */}
+            {/* 桌面端导航：每个链接前面一个 16px 的品牌红小图标，
+                和右侧 Sell a Car 按钮的图标风格一致 */}
             <nav className="hidden items-center gap-6 md:flex">
-              <NavLink to="/" className={navLinkClass} end>
+              <NavLink to="/cars" className={navLinkClass} end>
+                <Search className="h-4 w-4 text-accent" aria-hidden="true" />
                 Browse Cars
               </NavLink>
               {isAuthenticated() && !isAdmin && (
                 <NavLink to="/profile/listings" className={navLinkClass}>
+                  <List className="h-4 w-4 text-accent" aria-hidden="true" />
                   My Listings
                 </NavLink>
               )}
               {isAdmin && (
                 <NavLink to="/admin" className={navLinkClass}>
+                  <ShieldCheck className="h-4 w-4 text-accent" aria-hidden="true" />
                   Admin Panel
                 </NavLink>
               )}
@@ -106,11 +132,17 @@ export default function Layout() {
 
           {/* 右侧 */}
           <div className="flex items-center gap-3">
-            {isAuthenticated() ? (
+            {/* 会话恢复期间还不知道是否已登录：先放一个和头像同样大小的占位，
+                避免先闪出 "Sign in" 再变成头像 */}
+            {isInitializing ? (
+              <div
+                className="h-9 w-9 animate-pulse rounded-full bg-border"
+                aria-hidden="true"
+              />
+            ) : isAuthenticated() ? (
               <>
-                {/* 通知铃铛组件*/}
-                <NotificationBell />
-                {/* 普通用户：Sell a Car 按钮 */}
+                {/* 普通用户：Sell a Car 按钮。放在最左边单独成组，
+                    右边的铃铛和头像都属于"我的账户"，挨在一起 */}
                 {!isAdmin && (
                   <Button
                     variant="accent"
@@ -122,14 +154,15 @@ export default function Layout() {
                     Sell a Car
                   </Button>
                 )}
+                {/* 通知铃铛组件*/}
+                <NotificationBell />
 
                 {/* 用户下拉菜单 */}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     {/* ✅ 修复4：明确 text-white */}
                     <button
-                      className="flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2"
-                      style={{ backgroundColor: "var(--color-primary)" }}
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 bg-primary"
                       aria-label="User menu"
                     >
                       {user?.username?.charAt(0).toUpperCase()}
@@ -139,40 +172,31 @@ export default function Layout() {
                   {/* ✅ 修复2：z-[100] 确保在 sticky header 之上 */}
                   <DropdownMenuContent
                     align="end"
-                    className="z-[100] w-52 rounded-[var(--radius-lg)] border p-1.5"
-                    style={{
-                      borderColor: "var(--color-border)",
-                      boxShadow: "var(--shadow-lg)",
-                      backgroundColor: "var(--color-surface)",
-                    }}
+                    className="z-[100] w-52 p-1.5 shadow-lg"
                   >
                     <DropdownMenuLabel className="px-2 py-1.5">
                       <p
-                        className="text-sm font-semibold"
-                        style={{ color: "var(--color-text-primary)" }}
+                        className="text-sm font-semibold text-text-primary"
                       >
                         {user?.username}
                       </p>
                       <p
-                        className="truncate text-xs"
-                        style={{ color: "var(--color-text-muted)" }}
+                        className="truncate text-xs text-text-muted"
                       >
                         {user?.email}
                       </p>
                     </DropdownMenuLabel>
-                    <DropdownMenuSeparator
-                      style={{ backgroundColor: "var(--color-border)" }}
+                    <DropdownMenuSeparator className="bg-border"
                     />
 
                     {isAdmin ? (
                       // Admin 菜单
                       <DropdownMenuItem
                         onClick={() => navigate("/admin")}
-                        className="flex cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-sm"
+                        className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
                       >
                         <LayoutDashboard
-                          className="h-4 w-4"
-                          style={{ color: "var(--color-text-muted)" }}
+                          className="h-4 w-4 text-text-muted"
                         />
                         Admin Panel
                       </DropdownMenuItem>
@@ -181,54 +205,48 @@ export default function Layout() {
                       <>
                         <DropdownMenuItem
                           onClick={() => navigate("/profile")}
-                          className="flex cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-sm"
+                          className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
                         >
                           <User
-                            className="h-4 w-4"
-                            style={{ color: "var(--color-text-muted)" }}
+                            className="h-4 w-4 text-text-muted"
                           />
                           My Profile
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() => navigate("/profile/listings")}
-                          className="flex cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-sm"
+                          className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
                         >
                           <ListFilter
-                            className="h-4 w-4"
-                            style={{ color: "var(--color-text-muted)" }}
+                            className="h-4 w-4 text-text-muted"
                           />
                           My Listings
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() => navigate("/profile/purchases")}
-                          className="flex cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-sm"
+                          className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
                         >
                           <ShoppingBag
-                            className="h-4 w-4"
-                            style={{ color: "var(--color-text-muted)" }}
+                            className="h-4 w-4 text-text-muted"
                           />
                           My Purchases
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() => navigate("/profile/favorites")}
-                          className="flex cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-sm"
+                          className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
                         >
                           <Heart
-                            className="h-4 w-4"
-                            style={{ color: "var(--color-text-muted)" }}
+                            className="h-4 w-4 text-text-muted"
                           />
                           Saved Cars
                         </DropdownMenuItem>
                       </>
                     )}
 
-                    <DropdownMenuSeparator
-                      style={{ backgroundColor: "var(--color-border)" }}
+                    <DropdownMenuSeparator className="bg-border"
                     />
                     <DropdownMenuItem
                       onClick={handleLogout}
-                      className="flex cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-sm"
-                      style={{ color: "var(--color-danger)" }}
+                      className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm text-danger"
                     >
                       <LogOut className="h-4 w-4" />
                       Sign out
@@ -240,13 +258,13 @@ export default function Layout() {
               <>
                 <NavLink
                   to="/login"
-                  className="text-sm font-medium"
-                  style={{ color: "var(--color-text-secondary)" }}
+                  className="text-sm font-medium text-text-secondary"
                 >
                   Sign in
                 </NavLink>
-                <Button asChild size="sm">
-                  <NavLink to="/register" style={{ color: "white" }}>
+                {/* 未登录时导航栏最关键的操作：注册，用品牌红（accent） */}
+                <Button asChild size="sm" variant="accent">
+                  <NavLink to="/register" className="text-white">
                     Get started
                   </NavLink>
                 </Button>
@@ -255,8 +273,7 @@ export default function Layout() {
 
             {/* 移动端汉堡 */}
             <button
-              className="flex h-9 w-9 items-center justify-center rounded-lg transition-colors md:hidden"
-              style={{ color: "var(--color-text-secondary)" }}
+              className="flex h-9 w-9 items-center justify-center rounded-md transition-colors md:hidden text-text-secondary"
               onClick={() => setMobileOpen(!mobileOpen)}
               aria-label="Toggle menu"
             >
@@ -272,17 +289,14 @@ export default function Layout() {
         {/* 移动端展开菜单 */}
         {mobileOpen && (
           <div
-            className="border-t px-4 py-3 md:hidden"
-            style={{
-              backgroundColor: "var(--color-surface)",
-              borderColor: "var(--color-border)",
-            }}
+            className="border-t px-4 py-3 md:hidden bg-surface border-border"
           >
             <div className="space-y-1">
-              <MobileNavLink to="/" onClick={() => setMobileOpen(false)} end>
+              <MobileNavLink to="/cars" onClick={() => setMobileOpen(false)} end>
                 Browse Cars
               </MobileNavLink>
-              {isAuthenticated() ? (
+              {/* 和桌面端一样：会话恢复完成前不显示登录相关入口 */}
+              {isInitializing ? null : isAuthenticated() ? (
                 <>
                   {!isAdmin && (
                     <>
@@ -310,8 +324,7 @@ export default function Layout() {
                   )}
                   <button
                     onClick={handleLogout}
-                    className="flex w-full items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors"
-                    style={{ color: "var(--color-danger)" }}
+                    className="flex w-full items-center rounded-md px-3 py-2.5 text-sm font-medium transition-colors text-danger"
                   >
                     Sign out
                   </button>
@@ -338,37 +351,54 @@ export default function Layout() {
       </header>
 
       {/* ✅ 修复5：layout-main = flex-1，撑开高度 */}
+      {/* 页面宽度只有两种：浏览类页面直接使用这里的 max-w-7xl；
+          表单类页面（发布、编辑车辆）在页面内再收窄到 max-w-3xl */}
       <main className="layout-main mx-auto w-full max-w-7xl px-4 py-8 sm:px-6">
         <Outlet />
       </main>
 
-      {/* Footer 永远在底部 */}
-      <footer
-        className="border-t py-8"
-        style={{
-          borderColor: "var(--color-border)",
-          backgroundColor: "var(--color-surface)",
-        }}
-      >
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2">
-            <CarFront
-              className="h-4 w-4"
-              style={{ color: "var(--color-accent)" }}
-            />
-            <span
-              className="text-sm font-bold"
-              style={{
-                color: "var(--color-accent)",
-                fontFamily: "'DM Serif Display', serif",
-              }}
-            >
-              UUcars
-            </span>
+      {/* Footer 永远在底部。浅灰背景和白色的页面内容区分开；
+          顶部一条品牌红细线标出页面结尾 */}
+      <footer className="mt-16 border-t-2 border-accent bg-primary-light">
+        <div className="mx-auto max-w-7xl space-y-8 px-4 py-10 sm:px-6">
+          {/* 三列站内链接：全部指向已有的页面；需要登录的页面会先跳到登录页 */}
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
+            <div className="col-span-2 space-y-3 sm:col-span-1">
+              {/* Logo：和导航栏的 Logo 同样大小 */}
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-sm bg-accent">
+                  <CarFront className="h-4 w-4 text-white" aria-hidden="true" />
+                </div>
+                <span className="text-lg tracking-tight text-accent font-display">
+                  UUcars
+                </span>
+              </div>
+              <p className="text-sm text-text-secondary">
+                The trusted marketplace for Kiwi car buyers and sellers.
+              </p>
+            </div>
+            {FOOTER_COLUMNS.map((column) => (
+              <div key={column.title} className="space-y-3">
+                <h3 className="text-sm font-semibold text-text-primary">{column.title}</h3>
+                <ul className="space-y-2">
+                  {column.links.map(({ label, to, icon: Icon }) => (
+                    <li key={to}>
+                      <NavLink
+                        to={to}
+                        className="inline-flex items-center gap-1.5 text-sm text-text-secondary transition-colors hover:text-accent"
+                      >
+                        <Icon className="h-4 w-4 text-accent" aria-hidden="true" />
+                        {label}
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
-          <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-            © {new Date().getFullYear()} UUcars · The trusted marketplace for
-            Kiwi car buyers and sellers.
+
+          <p className="border-t border-border-strong pt-6 text-xs text-text-secondary">
+            © {new Date().getFullYear()} UUcars
           </p>
         </div>
       </footer>
@@ -394,10 +424,10 @@ function MobileNavLink({
       onClick={onClick}
       className={({ isActive }) =>
         cn(
-          "flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+          "flex items-center rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
           isActive
-            ? "bg-[var(--color-primary-light)] text-[var(--color-primary)]"
-            : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg)] hover:text-[var(--color-text-primary)]",
+            ? "bg-primary-light text-primary"
+            : "text-text-secondary hover:bg-bg hover:text-text-primary",
         )
       }
     >

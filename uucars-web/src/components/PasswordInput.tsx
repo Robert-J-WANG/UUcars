@@ -18,7 +18,7 @@ function PasswordInput({ className, ...props }: PasswordInputProps) {
 
       <button
         type="button"
-        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-primary)]"
+        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-text-muted transition-colors hover:text-text-primary"
         onClick={() => setIsPasswordVisible((isVisible) => !isVisible)}
       >
         {isPasswordVisible ? (

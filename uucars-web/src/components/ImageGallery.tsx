@@ -28,13 +28,7 @@ export default function ImageGallery({ images, title }: ImageGalleryProps) {
     <div className="space-y-3">
       {/* ── 主图区域 ── */}
       <div
-        className="relative overflow-hidden"
-        style={{
-          aspectRatio: "4 / 3",
-          borderRadius: "var(--radius-xl)",
-          border: "1px solid var(--color-border)",
-          backgroundColor: "var(--color-bg)",
-        }}
+        className="relative overflow-hidden rounded-lg bg-bg aspect-[4/3] border border-border"
       >
         {hasImages ? (
           <>
@@ -53,37 +47,21 @@ export default function ImageGallery({ images, title }: ImageGalleryProps) {
                 <button
                   onClick={prev}
                   aria-label="Previous photo"
-                  className="absolute left-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full transition-all hover:scale-105"
-                  style={{
-                    backgroundColor: "var(--color-text-muted)",
-                    boxShadow: "var(--shadow-md)",
-                    color: "var(--color-text-inverse)",
-                    fontSize: "20px",
-                  }}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full transition-all hover:scale-105 bg-text-muted shadow-md text-text-inverse"
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
                 <button
                   onClick={next}
                   aria-label="Next photo"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full transition-all hover:scale-105"
-                  style={{
-                    backgroundColor: "var(--color-text-muted)",
-                    boxShadow: "var(--shadow-md)",
-                    color: "var(--color-text-inverse)",
-                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full transition-all hover:scale-105 bg-text-muted shadow-md text-text-inverse"
                 >
                   <ChevronRight className="h-5 w-5" />
                 </button>
 
                 {/* 右下角计数器 */}
                 <div
-                  className="absolute bottom-3 right-3 rounded-full px-2.5 py-1 text-xs font-medium"
-                  style={{
-                    backgroundColor: "var(--color-text-muted)",
-                    color: "var(--color-text-inverse)",
-                    backdropFilter: "blur(4px)",
-                  }}
+                  className="absolute bottom-3 right-3 rounded-full px-2.5 py-1 text-xs font-medium bg-text-muted text-text-inverse backdrop-blur-xs"
                 >
                   {activeIndex + 1} / {images.length}
                 </div>
@@ -94,10 +72,9 @@ export default function ImageGallery({ images, title }: ImageGalleryProps) {
           // 无图占位
           <div className="flex h-full flex-col items-center justify-center gap-3">
             <CarIcon
-              className="h-16 w-16 opacity-20"
-              style={{ color: "var(--color-text-muted)" }}
+              className="h-16 w-16 opacity-20 text-text-muted"
             />
-            <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+            <p className="text-sm text-text-muted">
               No photos available
             </p>
           </div>
@@ -112,18 +89,12 @@ export default function ImageGallery({ images, title }: ImageGalleryProps) {
               key={img.id}
               onClick={() => setActiveIndex(i)}
               aria-label={`View photo ${i + 1}`}
-              className="shrink-0 overflow-hidden transition-all duration-150"
-              style={{
-                width: 72,
-                height: 54,
-                borderRadius: "var(--radius-md)",
-                // 选中高亮，未选中降低透明度
-                border:
-                  i === activeIndex
-                    ? "2px solid var(--color-primary)"
-                    : "2px solid var(--color-border)",
-                opacity: i === activeIndex ? 1 : 0.55,
-              }}
+              // 选中高亮，未选中降低透明度
+              className={`h-[54px] w-[72px] shrink-0 overflow-hidden rounded-md border-2 transition-all duration-150 ${
+                i === activeIndex
+                  ? "border-primary opacity-100"
+                  : "border-border opacity-55"
+              }`}
             >
               <img
                 src={img.imageUrl}

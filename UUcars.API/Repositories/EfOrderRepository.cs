@@ -89,6 +89,21 @@ public class EfOrderRepository : IOrderRepository
         return (orders, totalCount);
     }
 
+    public async Task<HashSet<int>> GetReviewedOrderIdsAsync(
+        List<int> orderIds,
+        CancellationToken cancellationToken = default)
+    {
+        // Order 实体没有指向 Review 的导航属性，这里直接查 Reviews 表：
+        // 一次查询拿到这一页订单里有评价的 OrderId，不需要修改表结构
+        var reviewedIds = await _context.Reviews
+            .AsNoTracking()
+            .Where(r => orderIds.Contains(r.OrderId))
+            .Select(r => r.OrderId)
+            .ToListAsync(cancellationToken);
+
+        return reviewedIds.ToHashSet();
+    }
+
     public async Task<(List<Order> Orders, int TotalCount)> GetBySellerAsync(
         int sellerId,
         int page,

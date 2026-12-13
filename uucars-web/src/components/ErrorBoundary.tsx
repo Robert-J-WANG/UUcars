@@ -7,15 +7,10 @@ import { Button } from "./ui/button";
 function ErrorFallback({ error, resetErrorBoundary }: FallbackProps) {
   return (
     <div
-      className="flex min-h-50 flex-col items-center justify-center gap-4 rounded-xl border p-8 text-center"
-      style={{
-        borderColor: "var(--color-border)",
-        backgroundColor: "var(--color-surface)",
-      }}
+      className="flex min-h-50 flex-col items-center justify-center gap-4 rounded-lg border p-8 text-center border-border bg-surface"
     >
       <p
-        className="text-lg font-semibold"
-        style={{ color: "var(--color-text-primary)" }}
+        className="text-lg font-semibold text-text-primary"
       >
         Something went wrong
       </p>
@@ -23,8 +18,7 @@ function ErrorFallback({ error, resetErrorBoundary }: FallbackProps) {
           生产环境不暴露内部实现细节，避免给攻击者提供信息。 */}
       {import.meta.env.DEV && (
         <p
-          className="max-w-md text-xs"
-          style={{ color: "var(--color-danger)" }}
+          className="max-w-md text-xs text-danger"
         >
           {error instanceof Error ? error.message : "Unknown error"}
         </p>

@@ -502,4 +502,44 @@ public class OrderServiceTests
             notification.Type);
         Assert.Equal(result.Id, notification.RelatedId);
     }
+
+    // ===== 订单列表的测试 =====
+
+    [Fact]
+    public async Task GetMyPurchasesAsync_ShouldReturnCoverImageAndReviewFlag()
+    {
+        // Arrange：一辆有两张图片的车，买家对它有两笔已完成订单，其中一笔已评价
+        var context = CreateDbContext();
+        var now = DateTime.UtcNow;
+        context.Users.AddRange(
+            new User { Id = 2, Username = "buyer", Email = "buyer@test.com", PasswordHash = "hash", CreatedAt = now, UpdatedAt = now },
+            new User { Id = 10, Username = "seller", Email = "seller@test.com", PasswordHash = "hash", CreatedAt = now, UpdatedAt = now });
+        context.Cars.Add(new Car
+        {
+            Id = 1, SellerId = 10, Price = 9500, Status = CarStatus.Sold,
+            Title = "2015 Kia Cerato", Brand = "Kia", Model = "Cerato", Year = 2015, Mileage = 102000,
+            CreatedAt = now, UpdatedAt = now,
+            Images =
+            [
+                new CarImage { Id = 1, ImageUrl = "https://img.test/second.jpg", SortOrder = 1 },
+                new CarImage { Id = 2, ImageUrl = "https://img.test/cover.jpg", SortOrder = 0 }
+            ]
+        });
+        context.Orders.AddRange(
+            new Order { Id = 1, CarId = 1, BuyerId = 2, SellerId = 10, Price = 9500, Status = OrderStatus.Completed, CreatedAt = now.AddDays(-2), UpdatedAt = now },
+            new Order { Id = 2, CarId = 1, BuyerId = 2, SellerId = 10, Price = 9500, Status = OrderStatus.Completed, CreatedAt = now.AddDays(-1), UpdatedAt = now });
+        context.Reviews.Add(new Review { Id = 1, OrderId = 1, ReviewerId = 2, RevieweeId = 10, Rating = 5, CreatedAt = now, UpdatedAt = now });
+        await context.SaveChangesAsync();
+
+        var service = CreateService(context);
+
+        // Act
+        var result = await service.GetMyPurchasesAsync(2, new CarQueryRequest { Page = 1, PageSize = 10 });
+
+        // Assert：封面图取排序第一的图片；只有订单 1 标记为已评价
+        Assert.Equal(2, result.Items.Count);
+        Assert.All(result.Items, o => Assert.Equal("https://img.test/cover.jpg", o.CarCoverImageUrl));
+        Assert.True(result.Items.Single(o => o.Id == 1).HasReview);
+        Assert.False(result.Items.Single(o => o.Id == 2).HasReview);
+    }
 }

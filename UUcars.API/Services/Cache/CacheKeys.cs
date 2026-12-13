@@ -16,10 +16,11 @@ public static class CacheKeys
     // 公开车辆列表（带过滤参数）
     // 参数变化 → Key 变化 → 各自独立缓存
     public static string PublishedCars(int page, int pageSize, string? brand, decimal? minPrice, decimal? maxPrice,
-        int? minYear, int? maxYear)
+        int? minYear, int? maxYear, string sort)
     {
+        // sort 也要放进 Key：同样的筛选条件按价格排序和按时间排序是两份不同的结果
         return $"cars:published:p{page}:s{pageSize}" + $":brand{brand ?? ""}:min{minPrice}:max{maxPrice}" +
-               $":miny{minYear}:maxy{maxYear}";
+               $":miny{minYear}:maxy{maxYear}:sort{sort}";
     }
 
     // 待审核车辆列表（Admin 用）

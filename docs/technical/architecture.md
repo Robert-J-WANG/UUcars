@@ -60,10 +60,63 @@ Access tokens stay in Zustand memory; only the user profile is persisted in
 localStorage. Refresh tokens travel in HttpOnly cookies. The notification bell
 combines the unread-notification API with SignalR `ReceiveNotification` events.
 
+Session restoration does not block rendering. `AuthInitializer` starts the
+refresh request and renders the layout immediately, so a cold API start shows
+the page rather than a blank screen. Only the places that depend on the result
+read `isInitializing`: the route guards, the account area of the header and the
+vehicle detail query, which is held back until the token is known.
+`LoadingState` is the shared waiting indicator and adds an explanation after
+five seconds.
+
 Create/edit, Admin and Google sign-in components use React lazy imports with
 Suspense and route Error Boundaries. The hero image is eager/high priority;
 selected off-screen cards and thumbnails use lazy loading. Bundle analysis is
 opt-in, not part of every production build.
+
+### Public pages
+
+| Route | Purpose |
+|---|---|
+| `/` | Entry page: brand search, brand and budget shortcuts, a carousel of the latest listings, platform features and a seller call to action. Every entry leads to `/cars` with the matching query parameters. |
+| `/cars` | Full results with filters, sort and pagination. All three are held in URL parameters, so a refresh or a shared link keeps them. |
+| `/cars/:id` | Vehicle detail with the seller's rating, same-brand suggestions and a link back to the previous results. Edit and submit actions appear only for the seller's drafts. |
+| `/sellers/:id` | Public seller profile with joining date, rating breakdown and each review with its vehicle. |
+
+Authenticated pages cover listing creation and editing, the profile area
+(listings, favourites, purchases and sales) and the Admin area. Buyers review the
+seller of a completed purchase from the purchases list.
+
+### Shared presentation components
+
+| Component or module | Responsibility |
+|---|---|
+| `CarCard` and `CarGrid` | One vehicle card for every listing view. Pages pass a `badge`, `actions` and `linkToDetail`; actions sit outside the card link. |
+| `OrderRow` and `OrderList` | One order row for purchases and sales, chosen by `perspective`. |
+| `StatusBadge` | One label and colour per vehicle and order status. |
+| `CarThumbnail` | Cover image with lazy loading and a shared placeholder. |
+| `AuthPageLayout` | Shared shell for the sign-in, registration, password and email verification pages. |
+| `lib/format.ts` | New Zealand formats for prices, mileage, dates and listing age. API timestamps without a time zone are parsed as UTC. |
+| `lib/carSort.ts` | Reads the `sort` URL parameter and falls back to the default for unknown values. |
+
+### Interface conventions
+
+Colours, radii, shadows and fonts are registered as Tailwind theme tokens in
+`src/index.css`, and components use the generated utilities rather than inline
+styles. The same file defines the `page-title`, `section-title`, `card-title`,
+`eyebrow` and `price` utilities. Element base styles sit in `@layer base` so
+utilities can override them.
+
+- **Buttons:** the key action on each page uses the brand `accent` variant;
+  secondary actions use `outline`; destructive actions use `danger`. Buttons
+  repeated on every row of a list are not brand red. Links styled as buttons use
+  the shared `Button` with `asChild`.
+- **Type:** DM Serif Display is loaded at weight 400 only and is never bolded.
+  Prices use the `price` utility.
+- **Surfaces:** panels use solid backgrounds and an 8px radius. Gradients are
+  used only as overlays on images.
+- **Icons:** navigation and highlight icons use the brand colour, supporting
+  details follow the surrounding text, icons inside buttons follow the button
+  text, and ratings and errors use the semantic `warning` and `danger` colours.
 
 ## Technology overview
 
@@ -138,6 +191,16 @@ SignalR and the Hangfire HTML Dashboard do not all use that envelope.
 `GET /notifications` returns the current user's unread notifications, not all
 notification history. `GET /cars` searches the `Brand` field using substring
 matching and accepts price/year filters; it is not title/model full-text search.
+Its `sort` parameter accepts only `newest` (the default), `price-asc`,
+`price-desc` and `year-desc`; any other value returns 400. Equal prices or years
+are ordered by listing date so pages stay stable.
+
+Order list responses include `carCoverImageUrl` and `hasReview`; the review
+flags for a page are loaded with one query. `GET /reviews/seller/{id}` returns
+the seller's name, joining date, average rating, review count and reviews, each
+with the title of the reviewed vehicle; it returns 404 for an unknown seller.
+`ReviewService` still enforces that only the buyer of a completed order can
+review it, once.
 
 `GET /auth/test-verification-token?email=...` is a test helper available only in
 Development and E2E; it returns 404 in Production and must not be exposed as a
@@ -149,7 +212,8 @@ The default Compose API uses Production on port 8080 and does not expose Scalar.
 
 ## Caching and background work
 
-Published-list queries cache for 60 seconds, the pending-review queue for 30
+Published-list queries cache for 60 seconds, keyed by their filters, page and
+sort option, the pending-review queue for 30
 seconds and the complete Admin statistics response for five minutes. Listing
 mutations invalidate the affected published/pending prefixes. Admin statistics
 expire by TTL; they are not immediately invalidated by every write.

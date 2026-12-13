@@ -175,7 +175,7 @@ export default function ImageUploader({ carId, images }: ImageUploaderProps) {
 
   return (
     <div className="space-y-4">
-      <h2 className="font-semibold">Images</h2>
+      <h2 className="section-title">Images</h2>
       {/* 图片网格：已上传图片（可拖拽排序）+ 待上传预览 + 末尾的"添加"方块，统一放在同一行 */}
       <DndContext
         sensors={sensors}
@@ -207,12 +207,12 @@ export default function ImageUploader({ carId, images }: ImageUploaderProps) {
                 <img
                   src={pending.previewUrl}
                   alt="Preview"
-                  className="h-24 w-24 rounded-lg object-cover"
+                  className="h-24 w-24 rounded-md object-cover"
                 />
 
                 {/* 上传中：遮罩提示 */}
                 {pending.status === "uploading" && (
-                  <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/40">
+                  <div className="absolute inset-0 flex items-center justify-center rounded-md bg-black/40">
                     <span className="text-xs font-medium text-white">
                       Uploading...
                     </span>
@@ -221,12 +221,12 @@ export default function ImageUploader({ carId, images }: ImageUploaderProps) {
 
                 {/* 上传失败：这一项单独显示重试按钮，不影响其他项 */}
                 {pending.status === "error" && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-lg bg-black/60">
-                    <AlertCircle className="h-4 w-4 text-red-400" />
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-md bg-black/60">
+                    <AlertCircle className="h-4 w-4 text-danger-light" />
                     <button
                       type="button"
                       onClick={() => uploadSingleFile(pending.id, pending.file)}
-                      className="flex items-center gap-0.5 text-[10px] font-medium text-white hover:text-red-300"
+                      className="flex items-center gap-0.5 text-xs font-medium text-white hover:text-danger-light"
                     >
                       <RotateCcw className="h-2.5 w-2.5" />
                       Retry
@@ -241,10 +241,10 @@ export default function ImageUploader({ carId, images }: ImageUploaderProps) {
               <button
                 type="button"
                 onClick={() => inputRef.current?.click()}
-                className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-gray-300 text-gray-400 transition-colors hover:border-gray-400 hover:text-gray-500"
+                className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed border-border-strong text-text-muted transition-colors hover:border-text-muted hover:text-text-secondary"
               >
                 <Plus className="h-5 w-5" />
-                <span className="text-[10px]">Add</span>
+                <span className="text-xs">Add</span>
               </button>
             )}
           </div>
@@ -260,7 +260,7 @@ export default function ImageUploader({ carId, images }: ImageUploaderProps) {
         className="hidden"
         onChange={handleFileChange}
       />
-      <p className="text-xs text-gray-500">
+      <p className="text-xs text-text-secondary">
         JPEG, PNG or WebP · Max 5 MB per image · Up to {MAX_IMAGES} images total
       </p>
     </div>

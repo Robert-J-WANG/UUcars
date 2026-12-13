@@ -23,8 +23,7 @@ function Pagination({ totalPages }: { totalPages: number }) {
         ← Prev
       </Button>
       <span
-        className="text-sm"
-        style={{ color: "var(--color-text-secondary)" }}
+        className="text-sm text-text-secondary"
       >
         {page} / {totalPages}
       </span>

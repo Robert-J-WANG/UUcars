@@ -30,7 +30,14 @@ public class EfReviewRepository : IReviewRepository
     public async Task<List<Review>> GetByRevieweeIdAsync(int revieweeId,
         CancellationToken cancellationToken = default)
     {
-        return await _context.Reviews.Include(r => r.Reviewer).Where(r => r.RevieweeId == revieweeId)
-            .OrderByDescending(r => r.CreatedAt).ToListAsync(cancellationToken);
+        // 只读查询：卖家主页展示评价人和对应的车名
+        return await _context.Reviews
+            .AsNoTracking()
+            .Include(r => r.Reviewer)
+            .Include(r => r.Order)
+            .ThenInclude(o => o.Car)
+            .Where(r => r.RevieweeId == revieweeId)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync(cancellationToken);
     }
 }

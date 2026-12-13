@@ -78,8 +78,17 @@ public class EfCarRepository : ICarRepository
         var page = request.Page;
         var pageSize = Math.Min(50, request.PageSize);
 
-        var cars = await query
-            .OrderByDescending(c => c.CreatedAt) // 按创建时间降序（最新发布的在前）
+        // 排序：Sort 已经过白名单验证，这里只把每个值对应到一种排序。
+        // 价格或年份相同时再按发布时间排序，保证分页时每一页的结果稳定、不重复
+        var ordered = request.Sort switch
+        {
+            CarSortOptions.PriceAsc => query.OrderBy(c => c.Price).ThenByDescending(c => c.CreatedAt),
+            CarSortOptions.PriceDesc => query.OrderByDescending(c => c.Price).ThenByDescending(c => c.CreatedAt),
+            CarSortOptions.YearDesc => query.OrderByDescending(c => c.Year).ThenByDescending(c => c.CreatedAt),
+            _ => query.OrderByDescending(c => c.CreatedAt) // 默认：最新发布的在前
+        };
+
+        var cars = await ordered
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(c => new Car // ✅ 投影，只取需要的字段

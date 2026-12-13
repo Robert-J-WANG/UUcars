@@ -1,52 +1,25 @@
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ordersApi } from "@/api";
 import { Button } from "@/components/ui/button";
 import EmptyState from "@/components/EmptyState";
-import { ShoppingBag } from "lucide-react";
+import OrderRow, { OrderList, OrderRowSkeleton } from "@/components/OrderRow";
+import Pagination from "@/components/Pagination";
+import ReviewDialog from "@/components/ReviewDialog";
+import type { Order } from "@/types";
+import { ShoppingBag, Star } from "lucide-react";
 
 const PAGE_SIZE = 10;
-
-const ORDER_STATUS: Record<
-  string,
-  { color: string; bg: string; label: string }
-> = {
-  Pending: {
-    color: "var(--color-warning)",
-    bg: "var(--color-warning-light)",
-    label: "Pending",
-  },
-  Completed: {
-    color: "var(--color-success)",
-    bg: "var(--color-success-light)",
-    label: "Completed",
-  },
-  Cancelled: {
-    color: "var(--color-text-muted)",
-    bg: "var(--color-border)",
-    label: "Cancelled",
-  },
-};
-
-function OrderStatusBadge({ status }: { status: string }) {
-  const cfg = ORDER_STATUS[status] ?? ORDER_STATUS.Pending;
-  return (
-    <span
-      className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
-      style={{ color: cfg.color, backgroundColor: cfg.bg }}
-    >
-      {cfg.label}
-    </span>
-  );
-}
 
 export default function MyPurchasesPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const page = Number(searchParams.get("page") ?? "1");
+  // 正在评价的订单：有值时显示评价弹窗，关闭时设回 null
+  const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["my-purchases", { page, pageSize: PAGE_SIZE }],
@@ -64,15 +37,11 @@ export default function MyPurchasesPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-3">
+      <OrderList>
         {Array.from({ length: 4 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-24 animate-pulse rounded-[var(--radius-lg)]"
-            style={{ backgroundColor: "var(--color-border)" }}
-          />
+          <OrderRowSkeleton key={i} />
         ))}
-      </div>
+      </OrderList>
     );
   }
 
@@ -83,94 +52,58 @@ export default function MyPurchasesPage() {
         title="No purchases yet"
         description="Cars you purchase will appear here."
         actionLabel="Browse cars"
-        onAction={() => navigate("/")}
+        onAction={() => navigate("/cars")}
       />
     );
   }
 
   return (
     <div className="space-y-6">
-      <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+      <p className="text-sm text-text-secondary">
         {data.totalCount} order{data.totalCount !== 1 ? "s" : ""}
       </p>
 
-      <div className="space-y-3">
+      <OrderList>
         {data.items.map((order) => (
-          <div
+          <OrderRow
             key={order.id}
-            className="flex items-center justify-between rounded-[var(--radius-lg)] border p-4"
-            style={{
-              backgroundColor: "var(--color-surface)",
-              borderColor: "var(--color-border)",
-              boxShadow: "var(--shadow-card)",
-            }}
-          >
-            <div className="space-y-1 flex-1 min-w-0 pr-4">
-              <div className="flex items-center gap-2">
-                <p
-                  className="font-medium text-sm truncate"
-                  style={{ color: "var(--color-text-primary)" }}
+            order={order}
+            perspective="buyer"
+            // 进行中的订单可以取消；已完成且还没评价的订单可以评价卖家
+            actions={
+              order.status === "Pending" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-danger text-danger hover:bg-danger-light hover:text-danger"
+                  onClick={() => cancelMutation.mutate(order.id)}
+                  disabled={cancelMutation.isPending}
                 >
-                  {order.carTitle}
-                </p>
-                <OrderStatusBadge status={order.status} />
-              </div>
-              <p
-                className="text-lg font-bold"
-                style={{
-                  color: "var(--color-accent)",
-                }}
-              >
-                ${order.price.toLocaleString()}
-              </p>
-              <p
-                className="text-xs"
-                style={{ color: "var(--color-text-muted)" }}
-              >
-                Seller: {order.sellerUsername}
-              </p>
-            </div>
-
-            {order.status === "Pending" && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="shrink-0 text-[var(--color-danger)] border-[var(--color-danger)] hover:bg-[var(--color-danger-light)]"
-                onClick={() => cancelMutation.mutate(order.id)}
-                disabled={cancelMutation.isPending}
-              >
-                Cancel
-              </Button>
-            )}
-          </div>
+                  Cancel
+                </Button>
+              ) : (
+                order.status === "Completed" &&
+                !order.hasReview && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5"
+                    onClick={() => setReviewOrder(order)}
+                  >
+                    <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                    Review seller
+                  </Button>
+                )
+              )
+            }
+          />
         ))}
-      </div>
+      </OrderList>
 
-      {data.totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setSearchParams({ page: String(page - 1) })}
-            disabled={page === 1}
-          >
-            ← Prev
-          </Button>
-          <span
-            className="text-sm"
-            style={{ color: "var(--color-text-secondary)" }}
-          >
-            {page} / {data.totalPages}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setSearchParams({ page: String(page + 1) })}
-            disabled={page === data.totalPages}
-          >
-            Next →
-          </Button>
-        </div>
+      <Pagination totalPages={data.totalPages} />
+
+      {reviewOrder && (
+        <ReviewDialog order={reviewOrder} onClose={() => setReviewOrder(null)} />
       )}
     </div>
   );

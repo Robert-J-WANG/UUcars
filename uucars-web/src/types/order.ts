@@ -11,6 +11,7 @@ export interface Order {
   id: number;
   carId: number;
   carTitle: string;
+  carCoverImageUrl: string | null; // 车辆封面图，没有图片时为 null
   buyerId: number;
   buyerUsername: string;
   sellerId: number;
@@ -19,6 +20,7 @@ export interface Order {
   status: OrderStatus;
   createdAt: string;
   updatedAt: string;
+  hasReview: boolean; // 买家是否已评价这笔订单
 }
 
 // 对应后端 OrderCreateRequest

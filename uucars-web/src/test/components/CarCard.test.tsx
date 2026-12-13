@@ -74,4 +74,22 @@ describe("CarCard", () => {
     const searchTexts = screen.getAllByText("Toyota");
     expect(searchTexts.some((el) => el.tagName === "MARK")).toBe(true);
   });
+
+  it("badge 和 actions 插槽：标签显示在卡片里，按钮放在链接外面", () => {
+    renderCard({
+      badge: <span>Draft</span>,
+      actions: <button type="button">Submit</button>,
+    });
+
+    expect(screen.getByText("Draft")).toBeInTheDocument();
+    // 按钮如果嵌在 <a> 里，点击时会同时触发页面跳转
+    expect(screen.getByRole("button", { name: "Submit" }).closest("a")).toBeNull();
+  });
+
+  it("linkToDetail 为 false 时卡片不链接到详情页", () => {
+    renderCard({ linkToDetail: false });
+
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByText("$18,000")).toBeInTheDocument();
+  });
 });
