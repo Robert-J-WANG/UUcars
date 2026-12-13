@@ -3,9 +3,12 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import ProtectedRoute from "@/components/ProtectedRoute";
 
 const mockIsAuthenticated = vi.fn();
+// 会话恢复状态：默认已恢复完成，单独的用例再改成 true
+let mockIsInitializing = false;
 vi.mock("@/stores/authStore", () => ({
   useAuthStore: vi.fn(() => ({
     isAuthenticated: mockIsAuthenticated,
+    isInitializing: mockIsInitializing,
   })),
 }));
 
@@ -24,6 +27,10 @@ const renderWithRoute = (initialPath: string) =>
   );
 
 describe("ProtectedRoute", () => {
+  beforeEach(() => {
+    mockIsInitializing = false;
+  });
+
   it("未登录时应该重定向到登录页", () => {
     mockIsAuthenticated.mockReturnValue(false);
 
@@ -40,5 +47,16 @@ describe("ProtectedRoute", () => {
 
     expect(screen.getByText("Protected Content")).toBeInTheDocument();
     expect(screen.queryByText("Login Page")).not.toBeInTheDocument();
+  });
+
+  it("会话恢复期间应该显示等待状态，而不是跳转到登录页", () => {
+    mockIsInitializing = true;
+    mockIsAuthenticated.mockReturnValue(false);
+
+    renderWithRoute("/protected");
+
+    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    expect(screen.queryByText("Login Page")).not.toBeInTheDocument();
+    expect(screen.queryByText("Protected Content")).not.toBeInTheDocument();
   });
 });

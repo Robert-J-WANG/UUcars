@@ -12,12 +12,14 @@ public class ReviewService
     private readonly ILogger<ReviewService> _logger;
     private readonly IOrderRepository _orderRepository;
     private readonly IReviewRepository _reviewRepository;
+    private readonly IUserRepository _userRepository;
 
     public ReviewService(IReviewRepository reviewRepository, IOrderRepository orderRepository,
-        ILogger<ReviewService> logger)
+        IUserRepository userRepository, ILogger<ReviewService> logger)
     {
         _reviewRepository = reviewRepository;
         _orderRepository = orderRepository;
+        _userRepository = userRepository;
         _logger = logger;
     }
 
@@ -76,6 +78,7 @@ public class ReviewService
             OrderId = created.OrderId,
             ReviewerId = created.ReviewerId,
             ReviewerUsername = order.Buyer?.Username ?? string.Empty,
+            CarTitle = order.Car?.Title ?? string.Empty,
             Rating = created.Rating,
             Comment = created.Comment,
             CreatedAt = created.CreatedAt
@@ -86,6 +89,10 @@ public class ReviewService
         int sellerId,
         CancellationToken cancellationToken = default)
     {
+        // 卖家主页是公开页面：卖家不存在时返回 404，而不是一份空评分
+        var seller = await _userRepository.GetByIdAsync(sellerId, cancellationToken)
+                     ?? throw new UserNotFoundException(sellerId);
+
         var reviews = await _reviewRepository
             .GetByRevieweeIdAsync(sellerId, cancellationToken);
 
@@ -97,6 +104,8 @@ public class ReviewService
         return new SellerRatingResponse
         {
             SellerId = sellerId,
+            SellerUsername = seller.Username,
+            MemberSince = seller.CreatedAt,
             AverageRating = Math.Round(averageRating, 1),
             TotalReviews = reviews.Count,
             Reviews = reviews.Select(r => new ReviewResponse
@@ -105,6 +114,7 @@ public class ReviewService
                 OrderId = r.OrderId,
                 ReviewerId = r.ReviewerId,
                 ReviewerUsername = r.Reviewer?.Username ?? string.Empty,
+                CarTitle = r.Order?.Car?.Title ?? string.Empty,
                 Rating = r.Rating,
                 Comment = r.Comment,
                 CreatedAt = r.CreatedAt

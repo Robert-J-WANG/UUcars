@@ -14,21 +14,17 @@ export default function AdminPage() {
     <div className="space-y-6">
       <div>
         <h1
-          className="text-2xl"
-          style={{
-            color: "var(--color-text-primary)",
-            fontFamily: "'DM Serif Display', serif",
-          }}
+          className="page-title"
         >
           Admin Panel
         </h1>
-        <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+        <p className="text-sm text-text-muted">
           Review and manage car listings
         </p>
       </div>
 
       {/* Tab 栏 */}
-      <div className="border-b" style={{ borderColor: "var(--color-border)" }}>
+      <div className="border-b border-border">
         <nav className="-mb-px flex gap-0">
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -36,19 +32,14 @@ export default function AdminPage() {
               <NavLink
                 key={tab.to}
                 to={tab.to}
-                // ✅ 关键修复：用 style prop 而非 className 字符串拼接处理 border-bottom
-                // Tailwind 的 border-b-2 在 NavLink 动态 className 里会有优先级问题
-                className="flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium
-                           transition-colors duration-150"
-                style={({ isActive }) => ({
-                  color: isActive
-                    ? "var(--color-primary)"
-                    : "var(--color-text-secondary)",
-                  borderBottom: isActive
-                    ? "2px solid var(--color-primary)"
-                    : "2px solid transparent",
-                  marginBottom: "-1px", // 覆盖父级的 border-b，视觉上和 tab 栏无缝衔接
-                })}
+                className={({ isActive }) =>
+                  // -mb-px：选中时的下边框盖住父级 tab 栏的 border-b，视觉上无缝衔接
+                  `-mb-px flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-sm transition-colors duration-150 ${
+                    isActive
+                      ? "border-primary font-semibold text-primary"
+                      : "border-transparent font-medium text-text-secondary hover:text-text-primary"
+                  }`
+                }
               >
                 <Icon className="h-3.5 w-3.5" />
                 {tab.label}
@@ -62,12 +53,7 @@ export default function AdminPage() {
             target="_blank"
             rel="noreferrer"
             className="flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium
-             transition-colors duration-150"
-            style={{
-              color: "var(--color-text-secondary)",
-              borderBottom: "2px solid transparent",
-              marginBottom: "-1px",
-            }}
+             transition-colors duration-150 text-text-secondary hover:text-text-primary border-b-2 border-transparent -mb-px"
           >
             <Activity className="h-3.5 w-3.5" />
             Hangfire Jobs

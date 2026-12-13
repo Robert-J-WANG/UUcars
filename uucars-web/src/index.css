@@ -3,11 +3,32 @@
 
 /* src/index.css */
 @import "tailwindcss";
+/* shadcn/ui 的 Dialog 和 DropdownMenu 使用 animate-in、fade-in-0、zoom-in-95
+   等类名实现进出场动画。这些类名由 tw-animate-css 提供；
+   只安装依赖、不在这里引入，构建出的 CSS 就没有对应规则，动画不会生效。 */
+@import "tw-animate-css";
 
-/* ─── CSS 变量：设计 Token ──────────────────── */
+/* 这些组件把动画写成 data-open:animate-in、data-closed:animate-out。
+   Tailwind 默认把 data-open: 解释成 [data-open] 属性选择器，
+   但 Radix 打开和关闭时设置的是 data-state="open" / "closed"，
+   选择器匹配不上，动画仍然不会出现。这里把两个变体映射到 Radix 的属性。 */
+@custom-variant data-open (&[data-state="open"]);
+@custom-variant data-closed (&[data-state="closed"]);
+
+/* ─── 设计 Token ─────────────────────────────── */
 /* Option B — Charcoal & Crimson                */
 /* 近黑色主色 + 深红强调色 + 暖白背景           */
-:root {
+/* 写在 @theme 里而不是 :root 里：Tailwind 会根据变量的命名空间
+   生成对应的工具类，例如 --color-surface → bg-surface / text-surface，
+   --radius-lg → rounded-lg，--shadow-card → shadow-card。
+   组件可以直接写类名，不再需要 style={{ ... var(--...) }}。
+   static：无论类名是否用到，都把全部变量输出到 :root，
+   因为全局 CSS、图表配置等地方仍然直接用 var() 读取它们。 */
+@theme static {
+  /* 字体：font-sans 是正文默认字体，font-display 用于大标题和价格 */
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-display: "DM Serif Display", Georgia, serif;
+
   /* 主色调：炭黑 */
   --color-primary: #1c1c1e;
   --color-primary-hover: #2c2c2e;
@@ -48,85 +69,120 @@
   --shadow-card:
     0 2px 8px -1px rgb(0 0 0 / 0.07), 0 1px 2px 0 rgb(0 0 0 / 0.04);
 
-  /* 圆角（保持不变） */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
-
-  /* ─── shadcn/ui 变量覆盖 ─────────────────── */
-  /* 主色改为炭黑，强调色改为深红                */
-  --background: 0 0% 97%;
-  --foreground: 0 0% 11%;
-  --card: 0 0% 100%;
-  --card-foreground: 0 0% 11%;
-  --primary: 0 0% 11%; /* 炭黑 #1c1c1e */
-  --primary-foreground: 0 0% 100%;
-  --secondary: 0 0% 95%;
-  --secondary-foreground: 0 0% 11%;
-  --muted: 0 0% 95%;
-  --muted-foreground: 0 0% 39%;
-  --accent: 5 63% 46%; /* 深红 #c0392b */
-  --accent-foreground: 0 0% 100%;
-  --destructive: 0 72% 51%;
-  --destructive-foreground: 0 0% 100%;
-  --border: 0 0% 89%;
-  --input: 0 0% 89%;
-  --ring: 0 0% 11%; /* 焦点环用炭黑 */
-  --radius: 0.625rem;
+  /* 圆角：项目里只使用这四档。
+     交易类网站的界面偏规整，卡片 8px、按钮和输入框 6px 就足够，
+     更大的圆角会让整体显得过“软”，只用在 Hero 等大面积区块上 */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
 }
 
 /* ─── 基础样式 ──────────────────────────────── */
-* {
-  box-sizing: border-box;
+/* 放在 @layer base 里：元素默认样式的优先级低于 Tailwind 工具类。
+   如果写在 layer 外面，a { color: inherit } 之类的规则会覆盖
+   链接上的 text-* 类名、h2 上的 font-display 等。 */
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  /* 大标题用衬线字体 */
+  h1 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  h2,
+  h3 {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  /* 链接默认样式 */
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* 滚动条美化（Webkit） */
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border-strong);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-text-muted);
+  }
 }
 
-html {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-body {
-  background-color: var(--color-bg);
+/* ─── 字号层级 ─────────────────────────────── */
+/* 全站只用三档标题，页面里直接写这三个类名，不再各自挑字号：
+   page-title    页面标题（每页一个 h1）
+   section-title 页面内的区块标题（h2）
+   card-title    卡片、列表项的标题（h3）
+   首页 Hero 和 404 页的大标题属于展示型文字，不在这三档之内。
+   用 @utility 定义，所以和其他工具类一样可以加 sm: 等前缀。 */
+@utility page-title {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  line-height: var(--text-2xl--line-height);
+  font-weight: 400;
   color: var(--color-text-primary);
-  font-family: "DM Sans", system-ui, sans-serif;
-  font-size: 15px;
-  line-height: 1.6;
 }
 
-/* 大标题用衬线字体 */
-h1,
-.display-font {
-  font-family: "DM Serif Display", Georgia, serif;
-  letter-spacing: -0.02em;
+@utility section-title {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: var(--text-lg--line-height);
+  font-weight: 400;
+  color: var(--color-text-primary);
 }
 
-h2,
-h3 {
-  font-family: "DM Sans", system-ui, sans-serif;
+@utility card-title {
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
 }
 
-/* 链接默认样式 */
-a {
-  color: inherit;
-  text-decoration: none;
+/* 区块标题上方的红色小标签（eyebrow），例如 "FRESH ON UUCARS" */
+@utility eyebrow {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-accent);
 }
 
-/* 滚动条美化（Webkit） */
-::-webkit-scrollbar {
-  width: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--color-border-strong);
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-text-muted);
+/* 价格：衬线字体 + 品牌红。字号由使用的地方决定（卡片 text-xl、详情页 text-2xl）。
+   DM Serif Display 只加载了 400 这一种粗细，不要再加 font-bold，
+   否则浏览器会把笔画硬描粗（假加粗），字会发糊 */
+@utility price {
+  font-family: var(--font-display);
+  font-weight: 400;
+  color: var(--color-accent);
 }
 
 /* ─── 工具类扩展 ─────────────────────────────── */
@@ -148,18 +204,6 @@ a {
     135deg,
     var(--color-primary) 0%,
     var(--color-primary-muted) 100%
-  );
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-/* 价格专用：深红强调色渐变 */
-.text-gradient-accent {
-  background: linear-gradient(
-    135deg,
-    var(--color-accent) 0%,
-    var(--color-accent-hover) 100%
   );
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -224,6 +268,15 @@ a {
    全局 border-box 会把它压成 0×0，所以在这里还原。 */
 .google-sign-in-button div:has(> svg) {
   box-sizing: content-box;
+}
+
+/* 登录、注册页顶部的浅色径向渐变背景（三处共用） */
+.auth-backdrop {
+  background: radial-gradient(
+    ellipse 80% 60% at 50% -10%,
+    var(--color-primary-light),
+    transparent
+  );
 }
 
 /* Layout 撑满屏幕高度，footer 自动沉底 */

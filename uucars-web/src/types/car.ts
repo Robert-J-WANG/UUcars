@@ -59,6 +59,16 @@ export interface CarCreateRequest {
 // export interface CarUpdateRequest extends CarCreateRequest {}
 export type CarUpdateRequest = CarCreateRequest; // 直接使用类型别名，简化代码
 
+// 对应后端 CarSortOptions：公开车辆列表允许的排序方式（白名单）
+export const CarSort = {
+  Newest: "newest",
+  PriceAsc: "price-asc",
+  PriceDesc: "price-desc",
+  YearDesc: "year-desc",
+} as const;
+
+export type CarSort = (typeof CarSort)[keyof typeof CarSort];
+
 // 对应后端 CarQueryRequest
 export interface CarQueryRequest {
   page?: number;
@@ -68,4 +78,5 @@ export interface CarQueryRequest {
   maxPrice?: number;
   minYear?: number;
   maxYear?: number;
+  sort?: CarSort;
 }

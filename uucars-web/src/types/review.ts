@@ -4,6 +4,7 @@ export interface Review {
   orderId: number;
   reviewerId: number;
   reviewerUsername: string;
+  carTitle: string; // 这条评价对应的车（来自订单）
   rating: number;
   comment: string | null;
   createdAt: string;
@@ -12,6 +13,8 @@ export interface Review {
 // 对应后端 SellerRatingResponse
 export interface SellerRating {
   sellerId: number;
+  sellerUsername: string;
+  memberSince: string; // 卖家的注册时间
   averageRating: number;
   totalReviews: number;
   reviews: Review[];

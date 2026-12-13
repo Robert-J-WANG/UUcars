@@ -37,6 +37,18 @@ public class FakeOrderRepository : IOrderRepository
         return Task.FromResult((result, result.Count));
     }
 
+    // 测试中用 MarkReviewed 标记已评价的订单
+    private readonly HashSet<int> _reviewedOrderIds = new();
+
+    public void MarkReviewed(int orderId) => _reviewedOrderIds.Add(orderId);
+
+    public Task<HashSet<int>> GetReviewedOrderIdsAsync(
+        List<int> orderIds,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(orderIds.Where(id => _reviewedOrderIds.Contains(id)).ToHashSet());
+    }
+
     public Task<(List<Order> Orders, int TotalCount)> GetBySellerAsync(
         int sellerId, int page, int pageSize,
         CancellationToken cancellationToken = default)

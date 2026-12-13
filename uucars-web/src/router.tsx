@@ -13,7 +13,9 @@ import ResetPasswordPage from "@/pages/ResetPasswordPage";
 
 // 公开页面
 import HomePage from "@/pages/HomePage";
+import CarsPage from "@/pages/CarsPage";
 import CarDetailPage from "@/pages/CarDetailPage";
+import SellerProfilePage from "@/pages/SellerProfilePage";
 import NotFoundPage from "@/pages/NotFoundPage";
 
 // 需要登录的页面
@@ -76,7 +78,14 @@ export const router = createBrowserRouter([
       // 公开路由（无需登录）
       // =============================================
       { path: "/", element: withRouteBoundary(<HomePage />) },
+      // 车辆列表页：筛选、排序和分页
+      { path: "/cars", element: withRouteBoundary(<CarsPage />) },
       { path: "/cars/:id", element: withRouteBoundary(<CarDetailPage />) },
+      // 卖家主页：卖家信息、评分和买家评价
+      {
+        path: "/sellers/:id",
+        element: withRouteBoundary(<SellerProfilePage />),
+      },
 
       // =============================================
       // 受保护路由（需要登录）

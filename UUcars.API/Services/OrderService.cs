@@ -228,8 +228,7 @@ public class OrderService
 
         var (orders, totalCount) = await _orderRepository.GetByBuyerAsync(buyerId, page, pageSize, cancellationToken);
 
-
-        var items = orders.Select(MapToResponse).ToList();
+        var items = await MapPageAsync(orders, cancellationToken);
 
         return PagedResponse<OrderResponse>.Create(items, totalCount, page, pageSize);
     }
@@ -242,19 +241,36 @@ public class OrderService
 
         var (orders, totalCount) = await _orderRepository.GetBySellerAsync(sellerId, page, pageSize, cancellationToken);
 
-        var items = orders.Select(MapToResponse).ToList();
+        var items = await MapPageAsync(orders, cancellationToken);
 
         return PagedResponse<OrderResponse>.Create(items, totalCount, page, pageSize);
     }
 
 
-    internal static OrderResponse MapToResponse(Order order)
+    // 订单列表的映射：先用一次查询找出这一页里已评价的订单，再逐条映射
+    private async Task<List<OrderResponse>> MapPageAsync(
+        List<Order> orders,
+        CancellationToken cancellationToken)
+    {
+        var reviewedOrderIds = await _orderRepository.GetReviewedOrderIdsAsync(
+            orders.Select(o => o.Id).ToList(), cancellationToken);
+
+        return orders
+            .Select(o => MapToResponse(o, reviewedOrderIds.Contains(o.Id)))
+            .ToList();
+    }
+
+    // hasReview 默认 false：创建、取消、完成订单时返回的订单都不可能已有评价
+    internal static OrderResponse MapToResponse(Order order, bool hasReview = false)
     {
         return new OrderResponse
         {
             Id = order.Id,
             CarId = order.CarId,
             CarTitle = order.Car?.Title ?? string.Empty,
+            // 与 CarService 一致：封面图是 SortOrder 最小的图片。
+            // 列表查询加载了图片；创建、取消、完成订单时没有加载图片，这里为 null
+            CarCoverImageUrl = order.Car?.Images.OrderBy(i => i.SortOrder).FirstOrDefault()?.ImageUrl,
             BuyerId = order.BuyerId,
             BuyerUsername = order.Buyer?.Username ?? string.Empty,
             SellerId = order.SellerId,
@@ -262,7 +278,8 @@ public class OrderService
             Price = order.Price,
             Status = order.Status.ToString(),
             CreatedAt = order.CreatedAt,
-            UpdatedAt = order.UpdatedAt
+            UpdatedAt = order.UpdatedAt,
+            HasReview = hasReview
         };
     }
 }

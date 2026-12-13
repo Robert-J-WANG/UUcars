@@ -4,70 +4,40 @@ UUcars is an independently designed and developed full-stack portfolio project
 that models a C2C used-car marketplace. It combines an ASP.NET Core API, a React
 frontend and an Azure production deployment.
 
-The released portfolio milestone is [v3.3](https://github.com/Robert-J-WANG/UUcars/tree/v3.3),
-published on 24 October 2026 (New Zealand time). It includes .NET 10, real
-Playwright CI, CI-gated Azure delivery and frontend loading improvements.
-
 ## Implemented capabilities
 
-- Email/password and Google sign-in, email verification, password reset, JWT
-  access tokens and refresh-token rotation
-- User and Admin authorisation, ownership checks, rate limiting, security
-  headers and administrative audit logs
-- Vehicle drafts, image upload and ordering, moderation, public browsing,
-  pagination, price/year filters and brand-substring search
-- Favourites, orders, order completion, reviews and seller rating summaries
-- Persistent notifications with real-time SignalR delivery
-- Admin analytics with cached metrics, trends and brand distribution
-- Route-level lazy loading, selective image loading and opt-in bundle analysis
-- Redis cache-aside, Hangfire background jobs, an Admin-protected Hangfire
-  Dashboard, structured logging and Application Insights production telemetry
-- Backend unit and integration tests, frontend component tests and real
-  Playwright end-to-end journeys
-- Docker-based local infrastructure, a non-root API container, Azure Container
-  Apps Secret references and GitHub Actions CI/CD to Azure
+**Buyers and sellers**
+
+- Register with email or Google, verify the email address and reset a forgotten
+  password
+- Browse published cars with brand search, price and year filters, sorting and
+  pagination
+- Save favourite cars, place orders and track purchases and sales
+- Review the seller after a completed purchase, and see seller ratings on car
+  pages and on public seller profiles
+- List a car as a draft with photos, then submit it for review before it is
+  published
+- Receive notifications in real time
+
+**Administration**
+
+- Approve or reject listings, with an audit log of administrative actions
+- View marketplace statistics, trends and brand distribution
+
+**Engineering**
+
+- Role-based authorisation, ownership checks, rate limiting and security headers
+- Backend unit and integration tests, frontend component tests and Playwright
+  end-to-end journeys in CI
+- Docker-based local infrastructure and CI-gated delivery to Azure
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    Browser["React SPA<br/>Azure Static Web Apps"]
-    API["ASP.NET Core API + Hangfire<br/>Azure Container Apps"]
-    SQL["Azure SQL Database"]
-    Redis["Redis"]
-    R2["Cloudflare R2"]
-    Email["Resend"]
-    Insights["Application Insights"]
-    Google["Google Identity Services"]
-
-    Browser -->|HTTPS / REST| API
-    Browser <-->|SignalR| API
-    Browser <-->|OIDC| Google
-    API --> SQL
-    API --> Redis
-    API --> R2
-    API --> Email
-    API --> Insights
-```
-
-The backend uses Controller–Service–Repository separation. The frontend keeps
-routing, server state, authentication state, forms and API access in distinct
-layers. See [System architecture](docs/technical/architecture.md) for the detailed
-component, data and route reference.
-
-## Technology overview
-
-| Area | Main technologies |
-|---|---|
-| Backend | ASP.NET Core, Entity Framework Core, SQL Server |
-| Frontend | React, TypeScript, Vite, React Router, Tailwind CSS |
-| State and forms | TanStack Query, Zustand, React Hook Form, Zod |
-| Infrastructure | Redis, Hangfire, SignalR, Cloudflare R2, Resend |
-| Observability | Serilog, Azure Application Insights |
-| Testing | xUnit, Testcontainers, Vitest, React Testing Library, Playwright |
-| Delivery | Docker, GitHub Actions, GHCR, Azure Container Apps, Azure Static Web Apps, Azure SQL Database |
-
-Exact dependency versions are defined by the project and package manifests.
+A React single-page application calls an ASP.NET Core Web API, which uses SQL
+Server, Redis, Hangfire, SignalR, Cloudflare R2 and Resend. The frontend is
+hosted on Azure Static Web Apps and the API on Azure Container Apps. See
+[System architecture](docs/technical/architecture.md) for the components,
+technologies, data model and routes.
 
 ## Get started
 
@@ -90,4 +60,4 @@ configuration and startup instructions.
 | [Development workflow](docs/technical/development-workflow.md) | Branch, integration and release responsibilities |
 | [V1 design](docs/design/v1.md) | Original MVP scope and implementation sequence |
 | [V2 design](docs/design/v2.md) | Full-stack frontend and first production-deployment scope |
-| [V3 design](docs/design/v3.md) | Performance, security, testing, real-time and delivery scope |
+| [V3 design](docs/design/v3.md) | Performance, security, testing, real-time, delivery and interface-consistency scope |

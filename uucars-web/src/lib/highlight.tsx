@@ -11,11 +11,7 @@ export function highlight(text: string, keyword: string): React.ReactNode {
     // test 返回 true 说明这个 part 是匹配到的词
     regex.test(part) ? (
       <mark
-        key={i}
-        style={{
-          backgroundColor: "var(--color-warning-light)",
-          color: "var(--color-text-primary)",
-        }}
+        key={i} className="bg-warning-light text-text-primary"
       >
         {part}
       </mark>

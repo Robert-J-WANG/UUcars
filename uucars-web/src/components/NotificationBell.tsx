@@ -108,16 +108,14 @@ export default function NotificationBell() {
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="relative flex h-9 w-9 items-center justify-center rounded-full transition-colors"
-        style={{ color: "var(--color-text-secondary)" }}
+        className="relative flex h-9 w-9 items-center justify-center rounded-full transition-colors text-text-secondary"
         aria-label={`Notifications (${unreadCount} unread)`}
       >
         <Bell className="h-5 w-5" />
         {unreadCount > 0 && (
           <span
             className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center
-                       justify-center rounded-full text-[10px] font-bold text-white"
-            style={{ backgroundColor: "var(--color-danger)" }}
+                       justify-center rounded-full text-[10px] font-bold text-white bg-danger"
           >
             {unreadCount}
           </span>
@@ -132,19 +130,13 @@ export default function NotificationBell() {
           />
 
           <div
-            className="absolute right-0 top-10 z-20 w-80 rounded-[var(--radius-lg)] border shadow-lg"
-            style={{
-              backgroundColor: "var(--color-warning-light)",
-              borderColor: "var(--color-border)",
-            }}
+            className="absolute right-0 top-10 z-20 w-80 rounded-lg border shadow-lg bg-warning-light border-border"
           >
             <div
-              className="flex items-center justify-between border-b px-4 py-3"
-              style={{ borderColor: "var(--color-border)" }}
+              className="flex items-center justify-between border-b px-4 py-3 border-border"
             >
               <span
-                className="text-sm font-semibold"
-                style={{ color: "var(--color-text-primary)" }}
+                className="text-sm font-semibold text-text-primary"
               >
                 Notifications
               </span>
@@ -152,8 +144,7 @@ export default function NotificationBell() {
                 <button
                   type="button"
                   onClick={() => readAllMutation.mutate()}
-                  className="text-xs"
-                  style={{ color: "var(--color-primary)" }}
+                  className="text-xs text-primary"
                 >
                   Mark all as read
                 </button>
@@ -163,8 +154,7 @@ export default function NotificationBell() {
             <div className="max-h-80 overflow-y-auto">
               {notifications.length === 0 ? (
                 <p
-                  className="px-4 py-6 text-center text-sm"
-                  style={{ color: "var(--color-text-muted)" }}
+                  className="px-4 py-6 text-center text-sm text-text-muted"
                 >
                   No unread notifications
                 </p>
@@ -178,21 +168,15 @@ export default function NotificationBell() {
                       setIsOpen(false);
                       navigate(getNotificationUrl(n));
                     }}
-                    className="w-full border-b px-4 py-3 text-left transition-colors last:border-b-0"
-                    style={{
-                      borderColor: "var(--color-border)",
-                      backgroundColor: "transparent",
-                    }}
+                    className="w-full border-b px-4 py-3 text-left transition-colors last:border-b-0 border-border bg-transparent"
                   >
                     <p
-                      className="text-sm"
-                      style={{ color: "var(--color-text-primary)" }}
+                      className="text-sm text-text-primary"
                     >
                       {n.message}
                     </p>
                     <p
-                      className="mt-0.5 text-xs"
-                      style={{ color: "var(--color-text-muted)" }}
+                      className="mt-0.5 text-xs text-text-muted"
                     >
                       {new Date(n.createdAt).toLocaleDateString()}
                     </p>
