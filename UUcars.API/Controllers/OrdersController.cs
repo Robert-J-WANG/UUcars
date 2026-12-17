@@ -38,10 +38,10 @@ public class OrdersController : ControllerBase
         var order = await _orderService.CreateAsync(buyerId.Value, request, cancellationToken);
 
         return StatusCode(StatusCodes.Status201Created,
-            ApiResponse<OrderResponse>.Ok(order, "Order created successfully."));
+            ApiResponse<OrderResponse>.Ok(order, "Enquiry sent successfully."));
     }
 
-    // POST /orders/{id}/cancel
+    // POST /orders/{id}/cancel（买家撤回自己的询盘）
     [HttpPost("{id:int}/cancel")]
     // 限流
     [EnableRateLimiting(RateLimitPolicies.Write)]
@@ -52,10 +52,23 @@ public class OrdersController : ControllerBase
             return Unauthorized(ApiResponse<object>.Fail("Invalid token."));
 
         var order = await _orderService.CancelAsync(id, currentUserId.Value, cancellationToken);
-        return Ok(ApiResponse<OrderResponse>.Ok(order, "Order cancelled successfully."));
+        return Ok(ApiResponse<OrderResponse>.Ok(order, "Enquiry withdrawn successfully."));
     }
 
-    // POST /orders/{id}/complete
+    // POST /orders/{id}/close（卖家关闭一条询盘）
+    [HttpPost("{id:int}/close")]
+    [EnableRateLimiting(RateLimitPolicies.Write)]
+    public async Task<IActionResult> Close(int id, CancellationToken cancellationToken)
+    {
+        var currentUserId = _currentUserService.GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized(ApiResponse<object>.Fail("Invalid token."));
+
+        var order = await _orderService.CloseAsync(id, currentUserId.Value, cancellationToken);
+        return Ok(ApiResponse<OrderResponse>.Ok(order, "Enquiry closed successfully."));
+    }
+
+    // POST /orders/{id}/complete（卖家确认把车卖给这位买家，路径沿用原来的）
     [HttpPost("{id:int}/complete")]
     public async Task<IActionResult> Complete(int id, CancellationToken cancellationToken)
     {
@@ -67,7 +80,7 @@ public class OrdersController : ControllerBase
             id, currentUserId.Value, cancellationToken);
 
         return Ok(ApiResponse<OrderResponse>.Ok(order,
-            "Order completed successfully."));
+            "Sale confirmed successfully."));
     }
 
     // GET /orders/my-purchases

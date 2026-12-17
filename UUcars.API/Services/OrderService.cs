@@ -12,6 +12,10 @@ using UUcars.API.Services.Notifications;
 
 namespace UUcars.API.Services;
 
+// 订单表同时承担"询盘"：
+//   买家发起询盘 = 创建一条 Pending 订单（车辆保持 Published，不受影响）
+//   卖家确认成交 = 订单 Completed + 车辆 Sold + 同一辆车的其他 Pending 询盘 Cancelled
+//   买家撤回或卖家关闭 = 订单 Cancelled（车辆不变）
 public class OrderService
 {
     private readonly ICacheService _cache;
@@ -33,6 +37,9 @@ public class OrderService
         _notificationService = notificationService;
     }
 
+    // =============================================
+    // 买家发起询盘
+    // =============================================
     public async Task<OrderResponse> CreateAsync(
         int buyerId,
         OrderCreateRequest request,
@@ -43,149 +50,166 @@ public class OrderService
         if (car == null)
             throw new CarNotFoundException(request.CarId);
 
-        // 2. 验证车辆是 Published 状态（只有上架的车才能下单）
+        // 2. 只有 Published 的车才能被询盘
         if (car.Status != CarStatus.Published)
             throw new CarNotAvailableException(request.CarId);
 
-        // 3. 验证买家不是卖家本人
+        // 3. 买家不能对自己的车发起询盘
         if (car.SellerId == buyerId)
             throw new CannotOrderOwnCarException();
 
-        // 4. 创建订单实体
-        // Price 从车辆当前价格复制过来并锁定，后续卖家改价不影响这个订单
-        // SellerId 从车辆冗余存储，方便后续"我卖出的订单"查询
+        // 4. 同一个买家对同一辆车，同一时间只能有一个未关闭的询盘
+        if (await _orderRepository.HasOpenEnquiryAsync(car.Id, buyerId, cancellationToken))
+            throw new EnquiryAlreadyExistsException(car.Id);
+
+        // 5. 创建询盘（订单）和它的第一条消息
+        // Price 从车辆当前挂牌价复制；SellerId 从车辆冗余存储，方便"我卖出的"查询
+        var now = DateTime.UtcNow;
         var order = new Order
         {
             CarId = car.Id,
             BuyerId = buyerId,
-            SellerId = car.SellerId, // 从车辆冗余存储
-            Price = car.Price, // 锁定当前价格
+            SellerId = car.SellerId,
+            Price = car.Price,
             Status = OrderStatus.Pending,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
+            CreatedAt = now,
+            UpdatedAt = now
         };
 
-        // 5. 更新车辆状态为 Sold
-        car.Status = CarStatus.Sold;
-        car.UpdatedAt = DateTime.UtcNow;
+        // 消息的发送人由服务端写入买家自己的 Id；正文去掉首尾空白
+        var firstMessage = new Message
+        {
+            Order = order,
+            SenderId = buyerId,
+            Body = request.Message.Trim(),
+            CreatedAt = now
+        };
 
-        // 6. 在同一个事务里保存订单和车辆状态变更
-        // 为什么能保证事务性？
-        // _context 是同一个 DbContext 实例，Add 和 Update 都只是把变更记录到追踪器里，
-        // 只有调用 SaveChangesAsync 时才真正写数据库。
-        // EF Core 会把所有待写入的变更包在一个数据库事务里一起提交，
-        // 任何一步失败都会全部回滚。
+        // 询盘不会改变车辆：车辆保持 Published，所以不需要清缓存。
+        // 订单和消息在同一次 SaveChangesAsync 里提交，要么都成功，要么都回滚
         _context.Orders.Add(order);
-        _context.Cars.Update(car);
+        _context.Messages.Add(firstMessage);
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException)
         {
-            // 两个买家同时下单同一辆车：先提交的成功，后提交的触发这个异常
-            // 此时车辆的 RowVersion 已经被第一个买家的操作更新了
-            // 第二个买家持有的是旧 RowVersion，EF Core 检测到不匹配，抛出异常
-            _logger.LogWarning(
-                "Concurrency conflict when creating order for car {CarId}", request.CarId);
-            throw new ConcurrencyException();
+            // 同一个买家的两次请求同时到达时，服务层的检查都通过了，
+            // 后到的那次会被数据库的筛选唯一索引拦住。
+            // 这里重新检查一次：确实已有未关闭的询盘，就返回和上面一样的 409；
+            // 否则是别的数据库错误，原样抛出
+            if (await _orderRepository.HasOpenEnquiryAsync(car.Id, buyerId, cancellationToken))
+            {
+                _logger.LogWarning(
+                    "Duplicate enquiry blocked by the database: buyer {BuyerId}, car {CarId}",
+                    buyerId, car.Id);
+                throw new EnquiryAlreadyExistsException(car.Id);
+            }
+
+            throw;
         }
 
-        // ✅ 车辆变 Sold，从公开列表消失，清缓存
-        // 注意：缓存清理在 try/catch 外面
-        // 原因：只有 SaveChangesAsync 成功，才需要清缓存
-        // 如果抛了 ConcurrencyException，catch 里直接 throw，缓存清理代码不会执行
-        await _cache.RemoveByPrefixAsync(CacheKeys.PublishedCarsPrefix, cancellationToken);
-
-        // ✅ 新增：通知卖家有新订单
+        // 通知卖家有新询盘（类型沿用 NewOrder，只是文字改成询盘）
         await _notificationService.SendNotificationAsync(
             car.SellerId,
             NotificationTypes.NewOrder,
-            $"You have a new order for \"{car.Title}\"!",
+            $"You have a new enquiry about \"{car.Title}\".",
             order.Id,
             cancellationToken);
 
         _logger.LogInformation(
-            "Order {OrderId} created: buyer {BuyerId} purchased car {CarId} from seller {SellerId}",
+            "Enquiry {OrderId} created: buyer {BuyerId} asked about car {CarId} from seller {SellerId}",
             order.Id, buyerId, car.Id, car.SellerId);
 
-        // 7. 查出完整订单（含关联的 Car / Buyer / Seller 信息）用于响应
-        // 为什么要重新查一次？
-        // 刚创建的 order 对象里，导航属性（Car、Buyer、Seller）是 null，
-        // 因为 EF Core 在 Add 时不会自动加载关联对象。
-        // 重新查一次，通过 Include 把所有关联数据加载进来，
-        // 才能正确映射出 CarTitle、BuyerUsername、SellerUsername 等字段
+        // 重新查一次，加载 Car / Buyer / Seller 导航属性，才能映射出标题和用户名
         var created = await _orderRepository.GetByIdAsync(order.Id, cancellationToken);
-        return MapToResponse(created!);
+        return MapToResponse(created!, firstMessage: firstMessage.Body);
     }
 
+    // =============================================
+    // 买家撤回询盘
+    // =============================================
     public async Task<OrderResponse> CancelAsync(
         int orderId,
         int currentUserId,
         CancellationToken cancellationToken = default)
     {
-        // 1. 查询订单（含关联的 Car / Buyer / Seller）
         var order = await _orderRepository.GetByIdAsync(orderId, cancellationToken);
 
         if (order == null)
             throw new OrderNotFoundException(orderId);
 
-        // 2. 只有买家可以取消订单
-        // 为什么卖家不能取消？
-        // 买家已经下单，代表买家有购买意愿。如果卖家可以随意取消，
-        // 会严重损害买家体验，也违背了平台交易的基本规则。
-        // 取消权在买家，卖家如果不想卖，应该走其他流程（平台客服介入等）
+        // 只有买家可以撤回自己的询盘；卖家想结束询盘要用"关闭"
         if (order.BuyerId != currentUserId)
             throw new ForbiddenException();
 
-        // 3. 只有 Pending 状态可以取消
+        // 只有 Pending 状态可以撤回
         if (order.Status != OrderStatus.Pending)
             throw new OrderStatusException(orderId, order.Status, OrderStatus.Pending);
 
-        // 4. 更新订单状态
+        // 撤回只改询盘：车辆在询盘期间一直是 Published，不需要恢复
         order.Status = OrderStatus.Cancelled;
         order.UpdatedAt = DateTime.UtcNow;
 
-        // 5. 恢复车辆状态为 Published
-        // 为什么要恢复？
-        // Step 26 里创建订单时把车辆状态改成了 Sold，
-        // 取消订单等于这笔交易没有成立，车辆应该重新上架供其他买家购买
-        var car = await _carRepository.GetByIdAsync(order.CarId, cancellationToken);
-        if (car != null)
-        {
-            car.Status = CarStatus.Published;
-            car.UpdatedAt = DateTime.UtcNow;
-        }
-
-        // 6. 在同一个事务里保存订单和车辆状态变更
-        // 原理同 Step 26：同一个 DbContext 的 SaveChangesAsync 是原子性的
-        // 订单取消和车辆恢复要么同时成功，要么同时回滚
         _context.Orders.Update(order);
-        if (car != null)
-            _context.Cars.Update(car);
         await _context.SaveChangesAsync(cancellationToken);
 
-        // ✅ 车辆恢复 Published，重回公开列表，清缓存
-        await _cache.RemoveByPrefixAsync(CacheKeys.PublishedCarsPrefix, cancellationToken);
-
-        // ✅ 新增：通知卖家订单被取消
         await _notificationService.SendNotificationAsync(
-            order.Car.SellerId,
+            order.SellerId,
             NotificationTypes.OrderCancelled,
-            $"The order for \"{order.Car.Title}\" has been cancelled by the buyer.",
+            $"The enquiry about \"{order.Car.Title}\" has been withdrawn by the buyer.",
             order.Id,
             cancellationToken);
 
         _logger.LogInformation(
-            "Order {OrderId} cancelled by buyer {BuyerId}, car {CarId} restored to Published",
-            orderId, currentUserId, order.CarId);
+            "Enquiry {OrderId} withdrawn by buyer {BuyerId}", orderId, currentUserId);
 
         return MapToResponse(order);
     }
 
+    // =============================================
+    // 卖家关闭一条询盘
+    // =============================================
+    public async Task<OrderResponse> CloseAsync(
+        int orderId,
+        int currentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var order = await _orderRepository.GetByIdAsync(orderId, cancellationToken);
+
+        if (order == null)
+            throw new OrderNotFoundException(orderId);
+
+        // 只有这条询盘对应车辆的卖家可以关闭
+        if (order.SellerId != currentUserId)
+            throw new ForbiddenException();
+
+        if (order.Status != OrderStatus.Pending)
+            throw new OrderStatusException(orderId, order.Status, OrderStatus.Pending);
+
+        // 关闭只改这一条询盘，车辆保持 Published，继续接受其他买家的询盘
+        order.Status = OrderStatus.Cancelled;
+        order.UpdatedAt = DateTime.UtcNow;
+
+        _context.Orders.Update(order);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        await _notificationService.SendNotificationAsync(
+            order.BuyerId,
+            NotificationTypes.EnquiryClosed,
+            $"The seller has closed your enquiry about \"{order.Car.Title}\".",
+            order.Id,
+            cancellationToken);
+
+        _logger.LogInformation(
+            "Enquiry {OrderId} closed by seller {SellerId}", orderId, currentUserId);
+
+        return MapToResponse(order);
+    }
 
     // =============================================
-    // 确认订单完成（Step 41 新增）
+    // 卖家确认把车卖给这位买家（路由仍是 /orders/{id}/complete）
     // =============================================
     public async Task<OrderResponse> CompleteAsync(
         int orderId,
@@ -197,25 +221,79 @@ public class OrderService
         if (order == null)
             throw new OrderNotFoundException(orderId);
 
-        // 只有卖家可以确认完成
-        // 原因：卖家是"交货方"，由卖家确认表示货已交出
-        // 买家视角的确认可以在 V3 里作为进阶功能补充（双方确认机制）
+        // 只有卖家可以选择买家
         if (order.SellerId != currentUserId)
             throw new ForbiddenException();
 
-        // 只有 Pending 状态可以完成
+        // 只有 Pending 状态的询盘可以成交
         if (order.Status != OrderStatus.Pending)
             throw new OrderStatusException(orderId, order.Status, OrderStatus.Pending);
 
-        order.Status = OrderStatus.Completed;
-        order.UpdatedAt = DateTime.UtcNow;
+        // 车辆必须仍是 Published：已经卖掉、被撤下或被删除的车不能再成交
+        var car = await _carRepository.GetByIdAsync(order.CarId, cancellationToken);
+        if (car == null)
+            throw new CarNotFoundException(order.CarId);
+        if (car.Status != CarStatus.Published)
+            throw new CarNotAvailableException(car.Id);
 
-        // 同一个事务里更新订单
+        var now = DateTime.UtcNow;
+
+        // 被选中的询盘：完成，价格更新为成交时车辆的挂牌价
+        order.Status = OrderStatus.Completed;
+        order.Price = car.Price;
+        order.UpdatedAt = now;
+
+        // 车辆：已售出
+        car.Status = CarStatus.Sold;
+        car.UpdatedAt = now;
+
+        // 同一辆车其他未关闭的询盘：全部关闭
+        // 被选中的询盘在数据库里仍是 Pending，所以要按 Id 排除
+        var otherEnquiries = (await _orderRepository.GetOpenByCarAsync(car.Id, cancellationToken))
+            .Where(o => o.Id != order.Id)
+            .ToList();
+        foreach (var other in otherEnquiries)
+        {
+            other.Status = OrderStatus.Cancelled;
+            other.UpdatedAt = now;
+        }
+
+        // 同一次保存：询盘、车辆、其他询盘要么都成功，要么都回滚。
+        // 车辆有 RowVersion：卖家操作期间车辆被别人改过（比如 Admin 下架），这里会触发并发异常
         _context.Orders.Update(order);
-        await _context.SaveChangesAsync(cancellationToken);
+        _context.Cars.Update(car);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _logger.LogWarning(
+                "Concurrency conflict when selling car {CarId} through enquiry {OrderId}", car.Id, orderId);
+            throw new ConcurrencyException();
+        }
+
+        // 车辆变 Sold，从公开列表消失，清缓存（保存成功之后才清）
+        await _cache.RemoveByPrefixAsync(CacheKeys.PublishedCarsPrefix, cancellationToken);
+
+        await _notificationService.SendNotificationAsync(
+            order.BuyerId,
+            NotificationTypes.SaleConfirmed,
+            $"The seller has confirmed the sale of \"{car.Title}\" to you.",
+            order.Id,
+            cancellationToken);
+
+        foreach (var other in otherEnquiries)
+            await _notificationService.SendNotificationAsync(
+                other.BuyerId,
+                NotificationTypes.EnquiryClosed,
+                $"\"{car.Title}\" has been sold to another buyer. Your enquiry is closed.",
+                other.Id,
+                cancellationToken);
 
         _logger.LogInformation(
-            "Order {OrderId} completed by seller {SellerId}", orderId, currentUserId);
+            "Car {CarId} sold through enquiry {OrderId} by seller {SellerId}; {ClosedCount} other enquiries closed",
+            car.Id, orderId, currentUserId, otherEnquiries.Count);
 
         return MapToResponse(order);
     }
@@ -247,21 +325,25 @@ public class OrderService
     }
 
 
-    // 订单列表的映射：先用一次查询找出这一页里已评价的订单，再逐条映射
+    // 订单列表的映射：用两次批量查询取回这一页订单的"是否已评价"和"第一条消息"，再逐条映射，
+    // 不会为每一条订单各查一次
     private async Task<List<OrderResponse>> MapPageAsync(
         List<Order> orders,
         CancellationToken cancellationToken)
     {
-        var reviewedOrderIds = await _orderRepository.GetReviewedOrderIdsAsync(
-            orders.Select(o => o.Id).ToList(), cancellationToken);
+        var orderIds = orders.Select(o => o.Id).ToList();
+
+        var reviewedOrderIds = await _orderRepository.GetReviewedOrderIdsAsync(orderIds, cancellationToken);
+        var firstMessages = await _orderRepository.GetFirstMessagesAsync(orderIds, cancellationToken);
 
         return orders
-            .Select(o => MapToResponse(o, reviewedOrderIds.Contains(o.Id)))
+            .Select(o => MapToResponse(o, reviewedOrderIds.Contains(o.Id), firstMessages.GetValueOrDefault(o.Id)))
             .ToList();
     }
 
-    // hasReview 默认 false：创建、取消、完成订单时返回的订单都不可能已有评价
-    internal static OrderResponse MapToResponse(Order order, bool hasReview = false)
+    // hasReview 默认 false：创建、撤回、关闭、成交时返回的订单都不可能已有评价
+    // firstMessage 默认 null：只有创建询盘和订单列表会带上第一条消息
+    internal static OrderResponse MapToResponse(Order order, bool hasReview = false, string? firstMessage = null)
     {
         return new OrderResponse
         {
@@ -269,8 +351,9 @@ public class OrderService
             CarId = order.CarId,
             CarTitle = order.Car?.Title ?? string.Empty,
             // 与 CarService 一致：封面图是 SortOrder 最小的图片。
-            // 列表查询加载了图片；创建、取消、完成订单时没有加载图片，这里为 null
+            // 列表查询加载了图片；创建、撤回、关闭、成交时没有加载图片，这里为 null
             CarCoverImageUrl = order.Car?.Images.OrderBy(i => i.SortOrder).FirstOrDefault()?.ImageUrl,
+            CarStatus = order.Car?.Status.ToString() ?? string.Empty,
             BuyerId = order.BuyerId,
             BuyerUsername = order.Buyer?.Username ?? string.Empty,
             SellerId = order.SellerId,
@@ -279,7 +362,8 @@ public class OrderService
             Status = order.Status.ToString(),
             CreatedAt = order.CreatedAt,
             UpdatedAt = order.UpdatedAt,
-            HasReview = hasReview
+            HasReview = hasReview,
+            FirstMessage = firstMessage
         };
     }
 }

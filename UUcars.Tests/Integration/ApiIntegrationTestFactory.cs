@@ -91,6 +91,8 @@ public class ApiIntegrationTestFactory : WebApplicationFactory<Program>, IAsyncL
         await using var context = CreateDbContext();
 
         context.Favorites.RemoveRange(context.Favorites);
+        // 消息引用询盘（订单），要和订单一起删除
+        context.Messages.RemoveRange(context.Messages);
         context.Orders.RemoveRange(context.Orders);
         context.CarImages.RemoveRange(context.CarImages);
         context.Cars.RemoveRange(context.Cars);

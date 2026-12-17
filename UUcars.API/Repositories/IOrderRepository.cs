@@ -26,4 +26,20 @@ public interface IOrderRepository
         int page,
         int pageSize,
         CancellationToken cancellationToken = default);
+
+    // 这个买家对这辆车是否已有未关闭（Pending）的询盘
+    Task<bool> HasOpenEnquiryAsync(
+        int carId,
+        int buyerId,
+        CancellationToken cancellationToken = default);
+
+    // 某辆车所有未关闭的询盘。返回被跟踪的实体，调用方修改状态后由同一个 DbContext 一起保存
+    Task<List<Order>> GetOpenByCarAsync(
+        int carId,
+        CancellationToken cancellationToken = default);
+
+    // 从给定的订单 Id 中取出各自的第一条消息（Id → 内容），用于订单列表的 FirstMessage
+    Task<Dictionary<int, string>> GetFirstMessagesAsync(
+        List<int> orderIds,
+        CancellationToken cancellationToken = default);
 }

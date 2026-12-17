@@ -244,10 +244,11 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task AdminFlow_ApproveCarAndBuyerOrder_ShouldWork()
+    public async Task AdminFlow_ApproveCarEnquiryAndSale_ShouldWork()
     {
         // 验证完整的平台业务闭环：
-        // 卖家发车 → Admin 审核通过 → 买家下单 → 车辆变 Sold → 买家取消 → 车辆恢复
+        // 卖家发车 → Admin 审核通过 → 买家发询盘（车辆保持 Published）→ 重复询盘被拒绝
+        // → 买家撤回后可重新询盘 → 卖家确认成交 → 车辆变 Sold
 
         // Step 1：卖家创建并提交车辆
         var sellerToken = await RegisterAndLoginAsync(
@@ -283,37 +284,149 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
         Assert.Equal(1, publicList?.TotalCount);
         Assert.Equal("Published", publicList?.Items?.First().Status);
 
-        // Step 4：买家注册登录并下单
+        // Step 4：买家注册登录并发起询盘
         var buyerToken = await RegisterAndLoginAsync(
             "buyer@example.com",
             "buyer");
         SetBearerToken(buyerToken);
 
-        var orderResponse = await Client.PostAsync("/orders", JsonContent(new
+        var enquiryResponse = await Client.PostAsync("/orders", JsonContent(new
         {
-            carId = car.Id
+            carId = car.Id,
+            message = "Is it still available?"
         }));
-        Assert.Equal(HttpStatusCode.Created, orderResponse.StatusCode);
-        var order = (await DeserializeAsync<ApiResponse<OrderData>>(orderResponse))?.Data;
-        Assert.Equal("Pending", order?.Status);
-        Assert.Equal(260000, order?.Price); // 价格已锁定
+        Assert.Equal(HttpStatusCode.Created, enquiryResponse.StatusCode);
+        var enquiry = (await DeserializeAsync<ApiResponse<OrderData>>(enquiryResponse))?.Data;
+        Assert.Equal("Pending", enquiry?.Status);
+        Assert.Equal(260000, enquiry?.Price); // 挂牌价
+        Assert.Equal("Published", enquiry?.CarStatus);
+        Assert.Equal("Is it still available?", enquiry?.FirstMessage);
 
-        // Step 5：下单后车辆从公开列表消失（Sold 状态）
+        // Step 5：询盘不会改变车辆，车辆仍在公开列表里
         ClearBearerToken();
-        var publicListAfterOrder = await Client.GetAsync("/cars");
-        var publicListData = (await DeserializeAsync<ApiResponse<PagedData<CarData>>>(publicListAfterOrder))?.Data;
-        Assert.Equal(0, publicListData?.TotalCount);
+        var publicListAfterEnquiry = await Client.GetAsync("/cars");
+        var afterEnquiryData = (await DeserializeAsync<ApiResponse<PagedData<CarData>>>(publicListAfterEnquiry))?.Data;
+        Assert.Equal(1, afterEnquiryData?.TotalCount);
 
-        // Step 6：买家取消订单，车辆恢复 Published
+        // Step 6：同一个买家不能对同一辆车重复发起未关闭的询盘
         SetBearerToken(buyerToken);
-        var cancelResponse = await Client.PostAsync($"/orders/{order!.Id}/cancel", null);
-        Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
+        var duplicateResponse = await Client.PostAsync("/orders", JsonContent(new
+        {
+            carId = car.Id,
+            message = "Asking again"
+        }));
+        Assert.Equal(HttpStatusCode.Conflict, duplicateResponse.StatusCode);
 
-        // Step 7：车辆重新出现在公开列表
+        // Step 7：买家撤回询盘，车辆仍是 Published，买家可以重新发起询盘
+        var withdrawResponse = await Client.PostAsync($"/orders/{enquiry!.Id}/cancel", null);
+        Assert.Equal(HttpStatusCode.OK, withdrawResponse.StatusCode);
+
+        var secondEnquiryResponse = await Client.PostAsync("/orders", JsonContent(new
+        {
+            carId = car.Id,
+            message = "Is it still available now?"
+        }));
+        Assert.Equal(HttpStatusCode.Created, secondEnquiryResponse.StatusCode);
+        var secondEnquiry = (await DeserializeAsync<ApiResponse<OrderData>>(secondEnquiryResponse))?.Data;
+
+        // Step 8：只有这辆车的卖家可以确认成交，买家自己不行
+        var buyerCompleteResponse = await Client.PostAsync($"/orders/{secondEnquiry!.Id}/complete", null);
+        Assert.Equal(HttpStatusCode.Forbidden, buyerCompleteResponse.StatusCode);
+
+        SetBearerToken(sellerToken);
+        var completeResponse = await Client.PostAsync($"/orders/{secondEnquiry.Id}/complete", null);
+        Assert.Equal(HttpStatusCode.OK, completeResponse.StatusCode);
+        var completed = (await DeserializeAsync<ApiResponse<OrderData>>(completeResponse))?.Data;
+        Assert.Equal("Completed", completed?.Status);
+
+        // Step 9：车辆已售出，从公开列表消失
         ClearBearerToken();
-        var publicListRestored = await Client.GetAsync("/cars");
-        var restoredData = (await DeserializeAsync<ApiResponse<PagedData<CarData>>>(publicListRestored))?.Data;
-        Assert.Equal(1, restoredData?.TotalCount);
+        var publicListAfterSale = await Client.GetAsync("/cars");
+        var afterSaleData = (await DeserializeAsync<ApiResponse<PagedData<CarData>>>(publicListAfterSale))?.Data;
+        Assert.Equal(0, afterSaleData?.TotalCount);
+    }
+
+    [Fact]
+    public async Task Database_ShouldRejectSecondPendingEnquiryFromSameBuyerForSameCar()
+    {
+        // 筛选唯一索引由数据库执行：服务层的检查在两次请求同时到达时拦不住，
+        // 所以直接写数据库验证索引本身。InMemory 提供者不执行唯一索引，只能在 SQL Server 上验证
+        var nowUtc = DateTime.UtcNow;
+
+        await using var db = CreateDbContext();
+
+        var seller = new User
+        {
+            Username = "index-seller",
+            Email = "index-seller@example.com",
+            PasswordHash = "test-hash",
+            Role = UserRole.User,
+            EmailConfirmed = true,
+            CreatedAt = nowUtc,
+            UpdatedAt = nowUtc
+        };
+        var buyer = new User
+        {
+            Username = "index-buyer",
+            Email = "index-buyer@example.com",
+            PasswordHash = "test-hash",
+            Role = UserRole.User,
+            EmailConfirmed = true,
+            CreatedAt = nowUtc,
+            UpdatedAt = nowUtc
+        };
+        db.Users.AddRange(seller, buyer);
+        await db.SaveChangesAsync();
+
+        var car = new Car
+        {
+            Title = "Index test car",
+            Brand = "Toyota",
+            Model = "Corolla",
+            Year = 2020,
+            Price = 10000m,
+            Mileage = 50000,
+            SellerId = seller.Id,
+            Status = CarStatus.Published,
+            CreatedAt = nowUtc,
+            UpdatedAt = nowUtc
+        };
+        db.Cars.Add(car);
+        await db.SaveChangesAsync();
+
+        Order NewEnquiry(OrderStatus status)
+        {
+            return new Order
+            {
+                CarId = car.Id,
+                BuyerId = buyer.Id,
+                SellerId = seller.Id,
+                Price = car.Price,
+                Status = status,
+                CreatedAt = nowUtc,
+                UpdatedAt = nowUtc
+            };
+        }
+
+        // 第一个 Pending 询盘可以保存
+        var first = NewEnquiry(OrderStatus.Pending);
+        db.Orders.Add(first);
+        await db.SaveChangesAsync();
+
+        // 同一个买家、同一辆车的第二个 Pending 询盘被索引拒绝
+        db.Orders.Add(NewEnquiry(OrderStatus.Pending));
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        db.ChangeTracker.Clear();
+
+        // 第一个询盘被关闭后，同一个买家可以再保存一个 Pending 询盘
+        var tracked = await db.Orders.SingleAsync(o => o.Id == first.Id);
+        tracked.Status = OrderStatus.Cancelled;
+        await db.SaveChangesAsync();
+
+        db.Orders.Add(NewEnquiry(OrderStatus.Pending));
+        await db.SaveChangesAsync();
+
+        Assert.Equal(2, await db.Orders.CountAsync());
     }
 
     [Fact]

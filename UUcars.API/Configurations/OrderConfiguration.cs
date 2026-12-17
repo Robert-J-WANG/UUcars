@@ -43,5 +43,14 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .WithMany(u => u.SellerOrders)
             .HasForeignKey(o => o.SellerId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        // 同一个买家对同一辆车，同一时间只能有一个未关闭（Pending）的询盘。
+        // 这是"筛选唯一索引"：唯一性只约束 Status 为 Pending 的行，
+        // 已取消或已完成的询盘不受限制，所以买家撤回后可以重新询盘。
+        // 服务层会先检查并返回友好的 409；这个索引负责拦住两次请求同时到达的情况。
+        builder.HasIndex(o => new { o.CarId, o.BuyerId })
+            .IsUnique()
+            .HasFilter("[Status] = 'Pending'")
+            .HasDatabaseName("IX_Orders_CarId_BuyerId_Pending");
     }
 }

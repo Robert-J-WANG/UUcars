@@ -148,5 +148,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         public string Status { get; set; } = string.Empty;
         public decimal Price { get; set; }
         public int SellerId { get; set; }
+        public string CarStatus { get; set; } = string.Empty;
+        public string? FirstMessage { get; set; }
     }
 }

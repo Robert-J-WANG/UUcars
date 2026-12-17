@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using UUcars.API.Data;
 using UUcars.API.Entities;
+using UUcars.API.Entities.Enums;
 
 namespace UUcars.API.Repositories;
 
@@ -71,6 +72,8 @@ public class EfOrderRepository : IOrderRepository
                     Title = o.Car.Title,
                     Brand = o.Car.Brand,
                     Year = o.Car.Year,
+                    // 车辆状态：前端据此判断能否打开车辆详情页
+                    Status = o.Car.Status,
                     Images = o.Car.Images
                         .OrderBy(i => i.SortOrder)
                         .Take(1)
@@ -138,6 +141,8 @@ public class EfOrderRepository : IOrderRepository
                     Title = o.Car.Title,
                     Brand = o.Car.Brand,
                     Year = o.Car.Year,
+                    // 车辆状态：前端据此判断能否打开车辆详情页
+                    Status = o.Car.Status,
                     Images = o.Car.Images
                         .OrderBy(i => i.SortOrder)
                         .Take(1)
@@ -154,5 +159,46 @@ public class EfOrderRepository : IOrderRepository
             .ToListAsync(cancellationToken);
 
         return (orders, totalCount);
+    }
+
+    public async Task<bool> HasOpenEnquiryAsync(
+        int carId,
+        int buyerId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.Orders
+            .AsNoTracking()
+            .AnyAsync(o => o.CarId == carId
+                           && o.BuyerId == buyerId
+                           && o.Status == OrderStatus.Pending, cancellationToken);
+    }
+
+    public async Task<List<Order>> GetOpenByCarAsync(
+        int carId,
+        CancellationToken cancellationToken = default)
+    {
+        // 不加 AsNoTracking：调用方要修改这些询盘的状态，并和车辆的变更一起保存
+        return await _context.Orders
+            .Where(o => o.CarId == carId && o.Status == OrderStatus.Pending)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<Dictionary<int, string>> GetFirstMessagesAsync(
+        List<int> orderIds,
+        CancellationToken cancellationToken = default)
+    {
+        // 和 GetReviewedOrderIdsAsync 一样：一次查询取回这一页订单的数据，不逐条查询。
+        // 按创建时间排序后，每个订单取最早的一条，就是买家发起询盘时写的那句话
+        var messages = await _context.Messages
+            .AsNoTracking()
+            .Where(m => orderIds.Contains(m.OrderId))
+            .OrderBy(m => m.CreatedAt)
+            .ThenBy(m => m.Id)
+            .Select(m => new { m.OrderId, m.Body })
+            .ToListAsync(cancellationToken);
+
+        return messages
+            .GroupBy(m => m.OrderId)
+            .ToDictionary(g => g.Key, g => g.First().Body);
     }
 }

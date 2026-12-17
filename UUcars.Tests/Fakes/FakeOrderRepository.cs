@@ -1,4 +1,5 @@
 using UUcars.API.Entities;
+using UUcars.API.Entities.Enums;
 using UUcars.API.Repositories;
 
 namespace UUcars.Tests.Fakes;
@@ -57,6 +58,37 @@ public class FakeOrderRepository : IOrderRepository
             .Where(o => o.SellerId == sellerId)
             .ToList();
         return Task.FromResult((result, result.Count));
+    }
+
+    public Task<bool> HasOpenEnquiryAsync(
+        int carId, int buyerId,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(_store.Values.Any(o =>
+            o.CarId == carId && o.BuyerId == buyerId && o.Status == OrderStatus.Pending));
+    }
+
+    public Task<List<Order>> GetOpenByCarAsync(
+        int carId,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(_store.Values
+            .Where(o => o.CarId == carId && o.Status == OrderStatus.Pending)
+            .ToList());
+    }
+
+    // 测试中用 SeedFirstMessage 给订单设置第一条消息
+    private readonly Dictionary<int, string> _firstMessages = new();
+
+    public void SeedFirstMessage(int orderId, string body) => _firstMessages[orderId] = body;
+
+    public Task<Dictionary<int, string>> GetFirstMessagesAsync(
+        List<int> orderIds,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(_firstMessages
+            .Where(pair => orderIds.Contains(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value));
     }
 
     public void Seed(Order order)
