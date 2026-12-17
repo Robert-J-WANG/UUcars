@@ -61,3 +61,4 @@ configuration and startup instructions.
 | [V1 design](docs/design/v1.md) | Original MVP scope and implementation sequence |
 | [V2 design](docs/design/v2.md) | Full-stack frontend and first production-deployment scope |
 | [V3 design](docs/design/v3.md) | Performance, security, testing, real-time, delivery and interface-consistency scope |
+| [V4 design](docs/design/v4.md) | Enquiry-based transactions, conversations, listing lifecycle, account settings and vehicle attribute scope |
