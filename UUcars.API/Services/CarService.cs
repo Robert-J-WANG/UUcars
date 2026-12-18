@@ -7,7 +7,6 @@ using UUcars.API.Entities.Enums;
 using UUcars.API.Exceptions;
 using UUcars.API.Repositories;
 using UUcars.API.Services.Cache;
-using UUcars.API.Services.Notifications;
 using UUcars.API.Services.Storage;
 
 namespace UUcars.API.Services;
@@ -19,18 +18,16 @@ public class CarService
     private readonly ICarImageRepository _carImageRepository;
     private readonly ICarRepository _carRepository;
     private readonly ILogger<CarService> _logger;
-    private readonly INotificationService _notificationService;
-    private readonly IOrderRepository _orderRepository;
+    private readonly ListingConversationCloser _conversationCloser;
 
     // 构造函数新增 IStorageService
     private readonly IStorageService _storageService;
 
     public CarService(ICacheService cache, ICarImageRepository carImageRepository, ICarRepository carRepository,
-        IOrderRepository orderRepository, INotificationService notificationService,
+        ListingConversationCloser conversationCloser,
         ILogger<CarService> logger, IStorageService storageService)
     {
-        _orderRepository = orderRepository;
-        _notificationService = notificationService;
+        _conversationCloser = conversationCloser;
         _cache = cache; // ✅ 新增
         _carImageRepository = carImageRepository;
         _carRepository = carRepository;
@@ -192,16 +189,10 @@ public class CarService
         if (car.Status != CarStatus.Published)
             throw new CarStatusException(car.Id, car.Status, CarStatus.Published);
 
-        var now = DateTime.UtcNow;
         car.Status = newStatus;
-        car.UpdatedAt = now;
+        car.UpdatedAt = DateTime.UtcNow;
 
-        var openConversations = await _orderRepository.GetOpenByCarAsync(car.Id, cancellationToken);
-        foreach (var conversation in openConversations)
-        {
-            conversation.Status = OrderStatus.Cancelled;
-            conversation.UpdatedAt = now;
-        }
+        var closedConversations = await _conversationCloser.CloseAsync(car.Id, cancellationToken);
 
         // 车辆和对话由同一个 DbContext 跟踪，保存车辆的这一次 SaveChanges 会把对话一起写入：
         // 两者要么都成功，要么都不改
@@ -210,17 +201,15 @@ public class CarService
         // 保存成功之后才清缓存和发通知
         await _cache.RemoveByPrefixAsync(CacheKeys.PublishedCarsPrefix, cancellationToken);
 
-        foreach (var conversation in openConversations)
-            await _notificationService.SendNotificationAsync(
-                conversation.BuyerId,
-                notificationType,
-                $"\"{car.Title}\" {outcome}. The conversation is closed.",
-                conversation.Id,
-                cancellationToken);
+        await _conversationCloser.NotifyBuyersAsync(
+            closedConversations,
+            notificationType,
+            $"\"{car.Title}\" {outcome}. The conversation is closed.",
+            cancellationToken);
 
         _logger.LogInformation(
             "Listing {CarId} changed to {Status} by seller {SellerId}; {ClosedCount} conversations closed",
-            car.Id, newStatus, currentUserId, openConversations.Count);
+            car.Id, newStatus, currentUserId, closedConversations.Count);
 
         return MapToResponse(updated);
     }

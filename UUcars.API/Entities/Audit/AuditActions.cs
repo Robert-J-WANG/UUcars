@@ -8,5 +8,6 @@ public static class AuditActions
 {
     public const string CarApproved = "CarApproved";
     public const string CarRejected = "CarRejected";
+    public const string CarTakenDown = "CarTakenDown";
     public const string CarDeleted = "CarDeleted";
 }

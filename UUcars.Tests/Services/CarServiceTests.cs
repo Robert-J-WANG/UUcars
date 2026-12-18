@@ -24,8 +24,9 @@ public class CarServiceTests
             cache ?? new FakeCacheService(),
             imageRepo ?? new FakeCarImageRepository(),
             carRepo,
-            orderRepo ?? new FakeOrderRepository(),
-            notificationService ?? new FakeNotificationService(),
+            new ListingConversationCloser(
+                orderRepo ?? new FakeOrderRepository(),
+                notificationService ?? new FakeNotificationService()),
             NullLogger<CarService>.Instance,
             storageService ?? new FakeStorageService() // ← 新增传入
         );

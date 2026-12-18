@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.EntityFrameworkCore;
 using UUcars.API.DTOs.Responses;
 using UUcars.API.Entities;
+using UUcars.API.Entities.Audit;
 using UUcars.API.Entities.Enums;
 
 namespace UUcars.Tests.Integration;
@@ -576,6 +577,77 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
         // 撤回后的车辆对公众不可见
         ClearBearerToken();
         Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync($"/cars/{car.Id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AdminLifecycle_RejectThenTakeDown_ShouldRequireReasonAndCloseConversation()
+    {
+        // 标题和原因都取最长值：通知内容列最长 300，超过时 SQL Server 会让保存失败
+        var title = new string('T', 100);
+        var reason = new string('r', 150);
+
+        var sellerToken = await RegisterAndLoginAsync("seller@example.com", "seller");
+        SetBearerToken(sellerToken);
+        var createResponse = await Client.PostAsync("/cars", JsonContent(new
+        {
+            title, brand = "Mazda", model = "Demio", year = 2016, price = 9000, mileage = 80000
+        }));
+        var car = (await DeserializeAsync<ApiResponse<CarData>>(createResponse))!.Data!;
+        await Client.PostAsync($"/cars/{car.Id}/submit", null);
+
+        var adminLoginResponse = await Client.PostAsync("/auth/login", JsonContent(new
+        {
+            email = "admin@uucars.com",
+            password = "Admin@123456"
+        }));
+        var adminToken = (await DeserializeAsync<ApiResponse<LoginData>>(adminLoginResponse))!.Data!.Token;
+        SetBearerToken(adminToken);
+
+        // 拒绝必须给出原因
+        var blankResponse = await Client.PostAsync(
+            $"/admin/cars/{car.Id}/reject", JsonContent(new { reason = "   " }));
+        Assert.Equal(HttpStatusCode.BadRequest, blankResponse.StatusCode);
+        var rejectResponse = await Client.PostAsync(
+            $"/admin/cars/{car.Id}/reject", JsonContent(new { reason }));
+        Assert.Equal(HttpStatusCode.OK, rejectResponse.StatusCode);
+
+        // 卖家重新提交，Admin 审核通过，买家发起对话
+        SetBearerToken(sellerToken);
+        await Client.PostAsync($"/cars/{car.Id}/submit", null);
+        SetBearerToken(adminToken);
+        await Client.PostAsync($"/admin/cars/{car.Id}/approve", null);
+
+        var buyerToken = await RegisterAndLoginAsync("buyer@example.com", "buyer");
+        SetBearerToken(buyerToken);
+        var conversationResponse = await Client.PostAsync("/orders", JsonContent(new
+        {
+            carId = car.Id,
+            message = "Is it still available?"
+        }));
+        var conversation = (await DeserializeAsync<ApiResponse<OrderData>>(conversationResponse))!.Data!;
+
+        // 普通用户不能下架
+        var forbiddenResponse = await Client.PostAsync(
+            $"/admin/cars/{car.Id}/take-down", JsonContent(new { reason }));
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenResponse.StatusCode);
+
+        // Admin 按状态查看车辆，然后下架
+        SetBearerToken(adminToken);
+        var listResponse = await Client.GetAsync("/admin/cars?status=Published");
+        var list = (await DeserializeAsync<ApiResponse<PagedData<CarData>>>(listResponse))!.Data!;
+        Assert.Equal(car.Id, Assert.Single(list.Items).Id);
+
+        var takeDownResponse = await Client.PostAsync(
+            $"/admin/cars/{car.Id}/take-down", JsonContent(new { reason }));
+        Assert.Equal(HttpStatusCode.OK, takeDownResponse.StatusCode);
+
+        await using var db = CreateDbContext();
+        Assert.Equal(CarStatus.Draft, (await db.Cars.SingleAsync(c => c.Id == car.Id)).Status);
+        Assert.Equal(OrderStatus.Cancelled, (await db.Orders.SingleAsync(o => o.Id == conversation.Id)).Status);
+        Assert.True(await db.Notifications.AnyAsync(n =>
+            n.Type == NotificationTypes.ListingTakenDown && n.Message.Contains(reason)));
+        Assert.True(await db.AuditLogs.AnyAsync(a =>
+            a.Action == AuditActions.CarTakenDown && a.EntityId == car.Id && a.Detail == "Reason: " + reason));
     }
 
     [Fact]

@@ -9,6 +9,7 @@ using UUcars.API.Exceptions;
 using UUcars.API.Repositories;
 using UUcars.API.Services;
 using UUcars.API.Services.Audit;
+using UUcars.API.Services.Cache;
 using UUcars.API.Services.Notifications;
 using UUcars.Tests.Fakes;
 
@@ -23,8 +24,11 @@ public class AdminCarServiceTests
         ICarRepository carRepository,
         IAuditLogService? auditLogService = null,
         // ✅ 新增
-        INotificationService? notificationService = null)
+        INotificationService? notificationService = null,
+        FakeOrderRepository? orderRepository = null,
+        FakeCacheService? cache = null)
     {
+        var notifications = notificationService ?? new FakeNotificationService();
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
@@ -34,13 +38,14 @@ public class AdminCarServiceTests
         var currentUserService = new CurrentUserService(httpContextAccessor);
 
         return new AdminCarService(
-            new FakeCacheService(),
+            cache ?? new FakeCacheService(),
             carRepository,
             NullLogger<AdminCarService>.Instance,
             auditLogService ?? new FakeAuditLogService(),
             currentUserService,
             // ✅ 新增
-            context, notificationService ?? new FakeNotificationService()
+            context, notifications,
+            new ListingConversationCloser(orderRepository ?? new FakeOrderRepository(), notifications)
         );
     }
 
@@ -93,7 +98,7 @@ public class AdminCarServiceTests
         });
 
         // Act & Assert
-        await Assert.ThrowsAsync<ConcurrencyException>(() => service.RejectAsync(1));
+        await Assert.ThrowsAsync<ConcurrencyException>(() => service.RejectAsync(1, "Blurry photos"));
     }
 
     [Fact]
@@ -181,12 +186,96 @@ public class AdminCarServiceTests
             UpdatedAt = DateTime.UtcNow
         });
 
-        await service.RejectAsync(1);
+        await service.RejectAsync(1, "Blurry photos");
 
         Assert.Single(fakeNotifications.SentNotifications);
         Assert.Equal(42, fakeNotifications.SentNotifications[0].UserId);
         Assert.Equal(NotificationTypes.CarRejected,
             fakeNotifications.SentNotifications[0].Type);
+        // 卖家能看到被拒绝的原因
+        Assert.Contains("Blurry photos", fakeNotifications.SentNotifications[0].Message);
+    }
+
+    // ===== 下架与删除 =====
+
+    private static Car ListedCar(CarStatus status = CarStatus.Published) => new()
+    {
+        Id = 1, SellerId = 42, Status = status,
+        Title = "My Test Car", Brand = "Toyota", Model = "Corolla",
+        Year = 2020, Price = 10000, Mileage = 50000
+    };
+
+    private static Order OpenConversation() => new()
+    {
+        Id = 7, CarId = 1, BuyerId = 5, SellerId = 42, Price = 10000, Status = OrderStatus.Pending
+    };
+
+    [Fact]
+    public async Task TakeDownAsync_WhenPublished_ShouldReturnToDraftCloseConversationsAndTellSellerWhy()
+    {
+        var repo = new FakeCarRepository();
+        repo.Seed(ListedCar());
+        var orders = new FakeOrderRepository();
+        var conversation = OpenConversation();
+        orders.Seed(conversation);
+        var notifications = new FakeNotificationService();
+        var cache = new FakeCacheService();
+        var service = CreateService(repo, notificationService: notifications, orderRepository: orders, cache: cache);
+
+        var result = await service.TakeDownAsync(1, "  Photos show a different car  ");
+
+        Assert.Equal("Draft", result.Status);
+        Assert.Equal(OrderStatus.Cancelled, conversation.Status);
+        Assert.Contains(CacheKeys.PublishedCarsPrefix, cache.RemovedPrefixes);
+
+        var toSeller = Assert.Single(notifications.SentNotifications, n => n.UserId == 42);
+        Assert.Equal(NotificationTypes.ListingTakenDown, toSeller.Type);
+        Assert.Equal("Your car listing \"My Test Car\" was taken down: Photos show a different car", toSeller.Message);
+
+        // 买家只知道对话关闭了，看不到下架原因
+        var toBuyer = Assert.Single(notifications.SentNotifications, n => n.UserId == 5);
+        Assert.Equal(NotificationTypes.ConversationClosed, toBuyer.Type);
+        Assert.DoesNotContain("Photos", toBuyer.Message);
+    }
+
+    [Theory]
+    [InlineData(CarStatus.Draft)]
+    [InlineData(CarStatus.PendingReview)]
+    [InlineData(CarStatus.Sold)]
+    public async Task TakeDownAsync_WhenNotPublished_ShouldThrowCarStatusException(CarStatus status)
+    {
+        var repo = new FakeCarRepository();
+        repo.Seed(ListedCar(status));
+        var service = CreateService(repo);
+
+        await Assert.ThrowsAsync<CarStatusException>(() => service.TakeDownAsync(1, "Wrong photos"));
+    }
+
+    [Fact]
+    public async Task TakeDownAsync_WhenCarChangedMeanwhile_ShouldThrowConcurrencyException()
+    {
+        var repo = new ConcurrencyCarRepository();
+        repo.Seed(ListedCar());
+        var service = CreateService(repo);
+
+        await Assert.ThrowsAsync<ConcurrencyException>(() => service.TakeDownAsync(1, "Wrong photos"));
+    }
+
+    [Fact]
+    public async Task AdminDeleteAsync_WhenPublished_ShouldCloseOpenConversations()
+    {
+        var repo = new FakeCarRepository();
+        repo.Seed(ListedCar());
+        var orders = new FakeOrderRepository();
+        var conversation = OpenConversation();
+        orders.Seed(conversation);
+        var notifications = new FakeNotificationService();
+        var service = CreateService(repo, notificationService: notifications, orderRepository: orders);
+
+        await service.AdminDeleteAsync(1);
+
+        Assert.Equal(OrderStatus.Cancelled, conversation.Status);
+        Assert.Equal(5, Assert.Single(notifications.SentNotifications).UserId);
     }
 }
 

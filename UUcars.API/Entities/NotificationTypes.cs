@@ -10,5 +10,6 @@ public static class NotificationTypes
 
     public const string ConversationClosed = "ConversationClosed"; // 对话被关闭（卖家关闭或车辆已售出）→ 对话页
     public const string ListingWithdrawn = "ListingWithdrawn"; // 卖家撤回车辆，对话随之关闭 → 对话页
+    public const string ListingTakenDown = "ListingTakenDown"; // Admin 下架车辆，发给卖家 → 车辆编辑页
     public const string SaleConfirmed = "SaleConfirmed"; // 卖家确认把车卖给你 → 对话页
 }
