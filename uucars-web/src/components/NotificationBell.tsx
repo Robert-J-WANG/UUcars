@@ -21,9 +21,13 @@ function getNotificationUrl(notification: Notification): string {
       return `/cars/${notification.relatedId}`;
     case "CarRejected":
       return `/cars/${notification.relatedId}/edit`;
+    // 对话相关的通知：relatedId 是对话（订单）的 Id，直接进入这个对话页。
+    // 卖家收到新消息、买家关闭了对话；买家收到对话被关闭、卖家确认把车卖给你
     case "NewOrder":
     case "OrderCancelled":
-      return "/profile/sales";
+    case "ConversationClosed":
+    case "SaleConfirmed":
+      return `/messages/${notification.relatedId}`;
     default:
       return "/";
   }

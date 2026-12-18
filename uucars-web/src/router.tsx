@@ -23,6 +23,8 @@ import ProfilePage from "@/pages/ProfilePage";
 import MyListingsPage from "@/pages/MyListingsPage";
 import MyFavoritesPage from "@/pages/MyFavoritesPage";
 import MyPurchasesPage from "@/pages/MyPurchasesPage";
+import ConversationPage from "@/pages/ConversationPage";
+import MessagesPage from "@/pages/MessagesPage";
 import MySalesPage from "@/pages/MySalesPage";
 
 // Admin 页面
@@ -99,6 +101,14 @@ export const router = createBrowserRouter([
           {
             path: "/cars/:id/edit",
             element: withRouteBoundary(<EditCarPage />),
+          },
+
+          // Messages 收件箱：我参与的全部对话。不在个人中心里，顶栏的 Messages 图标直接进入
+          { path: "/messages", element: withRouteBoundary(<MessagesPage />) },
+          // 对话页：从 Messages 收件箱、成交记录和通知进入
+          {
+            path: "/messages/:id",
+            element: withRouteBoundary(<ConversationPage />),
           },
 
           // 个人中心：嵌套路由

@@ -1,8 +1,6 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { toast } from "sonner";
 import { ordersApi } from "@/api";
-import { Button } from "@/components/ui/button";
 import EmptyState from "@/components/EmptyState";
 import OrderRow, { OrderList, OrderRowSkeleton } from "@/components/OrderRow";
 import Pagination from "@/components/Pagination";
@@ -10,24 +8,16 @@ import { TrendingUp } from "lucide-react";
 
 const PAGE_SIZE = 10;
 
+// 我的销售：我卖出的车，只展示已完成的交易（路径 /profile/sales），只读。
+// 对话、关闭和确认成交都在 Messages 里
 export default function MySalesPage() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const page = Number(searchParams.get("page") ?? "1");
 
   const { data, isLoading } = useQuery({
     queryKey: ["my-sales", { page, pageSize: PAGE_SIZE }],
     queryFn: () => ordersApi.getMySales(page, PAGE_SIZE),
-  });
-
-  const completeMutation = useMutation({
-    mutationFn: (orderId: number) => ordersApi.complete(orderId),
-    onSuccess: () => {
-      toast.success("Order marked as completed.");
-      queryClient.invalidateQueries({ queryKey: ["my-sales"] });
-    },
-    onError: (error) => toast.error(error.message),
   });
 
   if (isLoading) {
@@ -45,9 +35,9 @@ export default function MySalesPage() {
       <EmptyState
         icon={<TrendingUp className="h-8 w-8" />}
         title="No sales yet"
-        description="When buyers purchase your cars, the orders will appear here."
-        actionLabel="My listings"
-        onAction={() => navigate("/profile/listings")}
+        description="Cars you sell will appear here once you confirm a sale in Messages."
+        actionLabel="Open messages"
+        onAction={() => navigate("/messages")}
       />
     );
   }
@@ -60,23 +50,7 @@ export default function MySalesPage() {
 
       <OrderList>
         {data.items.map((order) => (
-          <OrderRow
-            key={order.id}
-            order={order}
-            perspective="seller"
-            // 卖家在交易完成后把进行中的订单标记为完成
-            actions={
-              order.status === "Pending" && (
-                <Button
-                  size="sm"
-                  onClick={() => completeMutation.mutate(order.id)}
-                  disabled={completeMutation.isPending}
-                >
-                  Mark Complete
-                </Button>
-              )
-            }
-          />
+          <OrderRow key={order.id} order={order} perspective="seller" />
         ))}
       </OrderList>
 

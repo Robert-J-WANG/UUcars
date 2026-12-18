@@ -108,6 +108,10 @@ try
     builder.Services.AddScoped<IOrderRepository, EfOrderRepository>();
     builder.Services.AddScoped<OrderService>();
 
+    // 对话里的消息
+    builder.Services.AddScoped<IMessageRepository, EfMessageRepository>();
+    builder.Services.AddScoped<MessageService>();
+
     // Admin 模块
     builder.Services.AddScoped<AdminCarService>();
     builder.Services.AddScoped<IAuditLogService, AuditLogService>();

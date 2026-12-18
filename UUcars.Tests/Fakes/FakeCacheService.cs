@@ -21,8 +21,12 @@ public class FakeCacheService : ICacheService
         return Task.CompletedTask;
     }
 
+    // 记录被清理过的缓存前缀，测试可以据此断言"缓存有没有被清理"
+    public List<string> RemovedPrefixes { get; } = new();
+
     public Task RemoveByPrefixAsync(string prefix, CancellationToken cancellationToken = default)
     {
+        RemovedPrefixes.Add(prefix);
         return Task.CompletedTask;
     }
 }

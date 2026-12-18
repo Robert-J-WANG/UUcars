@@ -17,7 +17,7 @@ namespace UUcars.API.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.0")
+                .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -220,6 +220,41 @@ namespace UUcars.API.Migrations
                     b.ToTable("Favorites");
                 });
 
+            modelBuilder.Entity("UUcars.API.Entities.Message", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("SenderId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderId");
+
+                    b.HasIndex("OrderId", "CreatedAt")
+                        .HasDatabaseName("IX_Messages_OrderId_CreatedAt");
+
+                    b.ToTable("Messages");
+                });
+
             modelBuilder.Entity("UUcars.API.Entities.Notification", b =>
                 {
                     b.Property<int>("Id")
@@ -295,9 +330,12 @@ namespace UUcars.API.Migrations
 
                     b.HasIndex("BuyerId");
 
-                    b.HasIndex("CarId");
-
                     b.HasIndex("SellerId");
+
+                    b.HasIndex("CarId", "BuyerId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Orders_CarId_BuyerId_Pending")
+                        .HasFilter("[Status] = 'Pending'");
 
                     b.ToTable("Orders");
                 });
@@ -516,6 +554,25 @@ namespace UUcars.API.Migrations
                     b.Navigation("Car");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("UUcars.API.Entities.Message", b =>
+                {
+                    b.HasOne("UUcars.API.Entities.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("UUcars.API.Entities.User", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+
+                    b.Navigation("Sender");
                 });
 
             modelBuilder.Entity("UUcars.API.Entities.Notification", b =>

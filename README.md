@@ -12,7 +12,11 @@ frontend and an Azure production deployment.
   password
 - Browse published cars with brand search, price and year filters, sorting and
   pagination
-- Save favourite cars, place orders and track purchases and sales
+- Save favourite cars and message a seller about a car; the seller chooses the
+  buyer and confirms the sale, and purchases and sales are tracked as completed
+  deals
+- Exchange messages in a conversation, with an inbox, unread counts, a Messages
+  menu and a docked chat window
 - Review the seller after a completed purchase, and see seller ratings on car
   pages and on public seller profiles
 - List a car as a draft with photos, then submit it for review before it is
@@ -61,3 +65,4 @@ configuration and startup instructions.
 | [V1 design](docs/design/v1.md) | Original MVP scope and implementation sequence |
 | [V2 design](docs/design/v2.md) | Full-stack frontend and first production-deployment scope |
 | [V3 design](docs/design/v3.md) | Performance, security, testing, real-time, delivery and interface-consistency scope |
+| [V4 design](docs/design/v4.md) | Conversation-based transactions, messaging, listing lifecycle, account settings and vehicle attribute scope |

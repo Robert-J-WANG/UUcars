@@ -244,10 +244,11 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task AdminFlow_ApproveCarAndBuyerOrder_ShouldWork()
+    public async Task AdminFlow_ApproveCarConversationAndSale_ShouldWork()
     {
         // 验证完整的平台业务闭环：
-        // 卖家发车 → Admin 审核通过 → 买家下单 → 车辆变 Sold → 买家取消 → 车辆恢复
+        // 卖家发车 → Admin 审核通过 → 买家发对话（车辆保持 Published）→ 重复对话被拒绝
+        // → 买家关闭对话后可重新发起对话 → 卖家确认成交 → 车辆变 Sold
 
         // Step 1：卖家创建并提交车辆
         var sellerToken = await RegisterAndLoginAsync(
@@ -283,37 +284,313 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
         Assert.Equal(1, publicList?.TotalCount);
         Assert.Equal("Published", publicList?.Items?.First().Status);
 
-        // Step 4：买家注册登录并下单
+        // Step 4：买家注册登录并发起对话
         var buyerToken = await RegisterAndLoginAsync(
             "buyer@example.com",
             "buyer");
         SetBearerToken(buyerToken);
 
-        var orderResponse = await Client.PostAsync("/orders", JsonContent(new
+        var conversationResponse = await Client.PostAsync("/orders", JsonContent(new
         {
-            carId = car.Id
+            carId = car.Id,
+            message = "Is it still available?"
         }));
-        Assert.Equal(HttpStatusCode.Created, orderResponse.StatusCode);
-        var order = (await DeserializeAsync<ApiResponse<OrderData>>(orderResponse))?.Data;
-        Assert.Equal("Pending", order?.Status);
-        Assert.Equal(260000, order?.Price); // 价格已锁定
+        Assert.Equal(HttpStatusCode.Created, conversationResponse.StatusCode);
+        var conversation = (await DeserializeAsync<ApiResponse<OrderData>>(conversationResponse))?.Data;
+        Assert.Equal("Pending", conversation?.Status);
+        Assert.Equal(260000, conversation?.Price); // 挂牌价
+        Assert.Equal("Published", conversation?.CarStatus);
+        Assert.Equal("Is it still available?", conversation?.LastMessage);
 
-        // Step 5：下单后车辆从公开列表消失（Sold 状态）
+        // Step 5：对话不会改变车辆，车辆仍在公开列表里
         ClearBearerToken();
-        var publicListAfterOrder = await Client.GetAsync("/cars");
-        var publicListData = (await DeserializeAsync<ApiResponse<PagedData<CarData>>>(publicListAfterOrder))?.Data;
-        Assert.Equal(0, publicListData?.TotalCount);
+        var publicListAfterConversation = await Client.GetAsync("/cars");
+        var afterConversationData = (await DeserializeAsync<ApiResponse<PagedData<CarData>>>(publicListAfterConversation))?.Data;
+        Assert.Equal(1, afterConversationData?.TotalCount);
 
-        // Step 6：买家取消订单，车辆恢复 Published
+        // Step 6：同一个买家不能对同一辆车重复发起未关闭的对话
         SetBearerToken(buyerToken);
-        var cancelResponse = await Client.PostAsync($"/orders/{order!.Id}/cancel", null);
-        Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
+        var duplicateResponse = await Client.PostAsync("/orders", JsonContent(new
+        {
+            carId = car.Id,
+            message = "Asking again"
+        }));
+        Assert.Equal(HttpStatusCode.Conflict, duplicateResponse.StatusCode);
 
-        // Step 7：车辆重新出现在公开列表
+        // Step 7：买家关闭对话，车辆仍是 Published，买家可以重新发起对话
+        var withdrawResponse = await Client.PostAsync($"/orders/{conversation!.Id}/cancel", null);
+        Assert.Equal(HttpStatusCode.OK, withdrawResponse.StatusCode);
+
+        var secondConversationResponse = await Client.PostAsync("/orders", JsonContent(new
+        {
+            carId = car.Id,
+            message = "Is it still available now?"
+        }));
+        Assert.Equal(HttpStatusCode.Created, secondConversationResponse.StatusCode);
+        var secondConversation = (await DeserializeAsync<ApiResponse<OrderData>>(secondConversationResponse))?.Data;
+
+        // Step 8：只有这辆车的卖家可以确认成交，买家自己不行
+        var buyerCompleteResponse = await Client.PostAsync($"/orders/{secondConversation!.Id}/complete", null);
+        Assert.Equal(HttpStatusCode.Forbidden, buyerCompleteResponse.StatusCode);
+
+        SetBearerToken(sellerToken);
+        var completeResponse = await Client.PostAsync($"/orders/{secondConversation.Id}/complete", null);
+        Assert.Equal(HttpStatusCode.OK, completeResponse.StatusCode);
+        var completed = (await DeserializeAsync<ApiResponse<OrderData>>(completeResponse))?.Data;
+        Assert.Equal("Completed", completed?.Status);
+
+        // Step 9：车辆已售出，从公开列表消失
         ClearBearerToken();
-        var publicListRestored = await Client.GetAsync("/cars");
-        var restoredData = (await DeserializeAsync<ApiResponse<PagedData<CarData>>>(publicListRestored))?.Data;
-        Assert.Equal(1, restoredData?.TotalCount);
+        var publicListAfterSale = await Client.GetAsync("/cars");
+        var afterSaleData = (await DeserializeAsync<ApiResponse<PagedData<CarData>>>(publicListAfterSale))?.Data;
+        Assert.Equal(0, afterSaleData?.TotalCount);
+
+        // Step 10：成交记录和对话收件箱
+        // 买家的"我的购买"传 status=Completed 只有这一笔成交；不传状态时包含被关闭的第一个对话（和以前一致）
+        SetBearerToken(buyerToken);
+        var completedPurchases = await GetOrderListAsync("/orders/my-purchases?status=Completed");
+        Assert.Equal(secondConversation.Id, Assert.Single(completedPurchases).Id);
+        Assert.Equal(2, (await GetOrderListAsync("/orders/my-purchases")).Count);
+
+        // 卖家的"我的销售"同理
+        SetBearerToken(sellerToken);
+        var completedSales = await GetOrderListAsync("/orders/my-sales?status=Completed");
+        Assert.Equal(secondConversation.Id, Assert.Single(completedSales).Id);
+
+        // 对话收件箱：买家和卖家各看到这两个对话；按角色筛选后，卖家只有 selling，没有 buying
+        var sellerInbox = await GetOrderListAsync("/orders/my-conversations");
+        Assert.Equal(2, sellerInbox.Count);
+        Assert.Equal(2, (await GetOrderListAsync("/orders/my-conversations?role=selling")).Count);
+        Assert.Empty(await GetOrderListAsync("/orders/my-conversations?role=buying"));
+
+        // 角色不在白名单里时返回 400
+        var badRoleResponse = await Client.GetAsync("/orders/my-conversations?role=admin");
+        Assert.Equal(HttpStatusCode.BadRequest, badRoleResponse.StatusCode);
+    }
+
+    // 读取当前登录用户在某辆车上未关闭的对话 Id，没有则为 null
+    private async Task<int?> GetOpenConversationIdAsync(int carId)
+    {
+        var response = await Client.GetAsync($"/orders/open-conversation?carId={carId}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var data = (await DeserializeAsync<ApiResponse<OpenConversationData>>(response))?.Data;
+        return data!.ConversationId;
+    }
+
+    // 读取当前登录用户还没读的消息总数
+    private async Task<int> GetUnreadTotalAsync()
+    {
+        var response = await Client.GetAsync("/orders/unread-count");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var data = (await DeserializeAsync<ApiResponse<UnreadCountData>>(response))?.Data;
+        return data!.Count;
+    }
+
+    // 读取当前登录用户的订单列表（我的购买、我的销售、对话收件箱共用同一种返回结构）
+    private async Task<List<OrderData>> GetOrderListAsync(string url)
+    {
+        var response = await Client.GetAsync(url);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var data = (await DeserializeAsync<ApiResponse<PagedData<OrderData>>>(response))?.Data;
+        return data!.Items;
+    }
+
+    [Fact]
+    public async Task Conversation_BuyerAndSeller_ShouldExchangeMessagesAndRespectParticipantsAndClosedConversation()
+    {
+        // 验证对话里的对话：
+        // 买家发对话（第一条消息）→ 卖家看到未读并标记已读 → 卖家回复 → 买家看到未读和两条消息
+        // → 无关用户和 Admin 都不能读写 → 买家关闭对话后对话变只读
+
+        // Step 1：卖家发布一辆车（创建、提交、Admin 审核通过）
+        var sellerToken = await RegisterAndLoginAsync("conv-seller@example.com", "conv-seller");
+        SetBearerToken(sellerToken);
+
+        var createResponse = await Client.PostAsync("/cars", JsonContent(new
+        {
+            title = "Conversation test car", brand = "Toyota", model = "Corolla",
+            year = 2020, price = 20000, mileage = 30000
+        }));
+        var car = (await DeserializeAsync<ApiResponse<CarData>>(createResponse))?.Data;
+        await Client.PostAsync($"/cars/{car!.Id}/submit", null);
+
+        var adminLoginResponse = await Client.PostAsync("/auth/login", JsonContent(new
+        {
+            email = "admin@uucars.com",
+            password = "Admin@123456"
+        }));
+        var adminToken = (await DeserializeAsync<ApiResponse<LoginData>>(adminLoginResponse))?.Data?.Token;
+        SetBearerToken(adminToken!);
+        var approveResponse = await Client.PostAsync($"/admin/cars/{car.Id}/approve", null);
+        Assert.Equal(HttpStatusCode.OK, approveResponse.StatusCode);
+
+        // Step 2：买家发起对话，第一条消息是买家写的
+        var buyerToken = await RegisterAndLoginAsync("conv-buyer@example.com", "conv-buyer");
+        var strangerToken = await RegisterAndLoginAsync("conv-stranger@example.com", "conv-stranger");
+
+        SetBearerToken(buyerToken);
+        var conversationResponse = await Client.PostAsync("/orders", JsonContent(new
+        {
+            carId = car.Id,
+            message = "Is it still available?"
+        }));
+        Assert.Equal(HttpStatusCode.Created, conversationResponse.StatusCode);
+        var conversation = (await DeserializeAsync<ApiResponse<OrderData>>(conversationResponse))?.Data;
+        var messagesUrl = $"/orders/{conversation!.Id}/messages";
+
+        // 买家在这辆车上有一个未关闭的对话；车辆详情页据此把 Contact seller 换成 View conversation。
+        // 别的用户在这辆车上没有
+        Assert.Equal(conversation.Id, await GetOpenConversationIdAsync(car.Id));
+        SetBearerToken(strangerToken);
+        Assert.Null(await GetOpenConversationIdAsync(car.Id));
+        SetBearerToken(buyerToken);
+
+        // Step 3：买家读取对话，只有自己写的第一条消息
+        var buyerMessagesResponse = await Client.GetAsync(messagesUrl);
+        Assert.Equal(HttpStatusCode.OK, buyerMessagesResponse.StatusCode);
+        var buyerMessages = (await DeserializeAsync<ApiResponse<List<MessageData>>>(buyerMessagesResponse))?.Data;
+        var firstMessage = Assert.Single(buyerMessages!);
+        Assert.Equal("Is it still available?", firstMessage.Body);
+        Assert.Equal("conv-buyer", firstMessage.SenderUsername);
+
+        // Step 4：卖家的销售列表里这个对话有 1 条未读；标记已读后变为 0
+        SetBearerToken(sellerToken);
+        var salesBefore = await GetOrderListAsync("/orders/my-sales");
+        Assert.Equal(1, salesBefore.Single(o => o.Id == conversation.Id).UnreadCount);
+        // 顶栏红标用的未读总数同样是 1
+        Assert.Equal(1, await GetUnreadTotalAsync());
+
+        var markReadResponse = await Client.PostAsync($"{messagesUrl}/read", null);
+        Assert.Equal(HttpStatusCode.OK, markReadResponse.StatusCode);
+        var salesAfter = await GetOrderListAsync("/orders/my-sales");
+        Assert.Equal(0, salesAfter.Single(o => o.Id == conversation.Id).UnreadCount);
+        Assert.Equal(0, await GetUnreadTotalAsync());
+
+        // Step 5：卖家回复；买家的对话列表里出现 1 条未读，对话里有两条消息
+        var replyResponse = await Client.PostAsync(messagesUrl, JsonContent(new { body = "Yes it is. Come and see it." }));
+        Assert.Equal(HttpStatusCode.Created, replyResponse.StatusCode);
+
+        SetBearerToken(buyerToken);
+        var purchasesResponse = await Client.GetAsync("/orders/my-purchases");
+        var purchases = (await DeserializeAsync<ApiResponse<PagedData<OrderData>>>(purchasesResponse))?.Data;
+        var purchase = purchases!.Items.Single(o => o.Id == conversation.Id);
+        Assert.Equal(1, purchase.UnreadCount);
+        // 最新一条消息是卖家发的：预览里不是 "You:"
+        Assert.Equal("Yes it is. Come and see it.", purchase.LastMessage);
+        Assert.NotEqual(conversation.BuyerId, purchase.LastMessageSenderId);
+        Assert.Equal(1, await GetUnreadTotalAsync());
+
+        var bothMessagesResponse = await Client.GetAsync(messagesUrl);
+        var bothMessages = (await DeserializeAsync<ApiResponse<List<MessageData>>>(bothMessagesResponse))?.Data;
+        Assert.Equal(2, bothMessages!.Count);
+        Assert.Equal("conv-seller", bothMessages[1].SenderUsername);
+
+        // Step 6：无关用户和 Admin 不能读写，也不能查看对话详情
+        foreach (var token in new[] { strangerToken, adminToken! })
+        {
+            SetBearerToken(token);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Client.GetAsync(messagesUrl)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await Client.PostAsync(messagesUrl, JsonContent(new { body = "Hi" }))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Client.PostAsync($"{messagesUrl}/read", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Client.GetAsync($"/orders/{conversation.Id}")).StatusCode);
+        }
+
+        // Step 7：空消息被拒绝
+        SetBearerToken(buyerToken);
+        var emptyResponse = await Client.PostAsync(messagesUrl, JsonContent(new { body = "   " }));
+        Assert.Equal(HttpStatusCode.BadRequest, emptyResponse.StatusCode);
+
+        // Step 8：买家关闭对话后，对话变只读：不能再发送，仍可阅读
+        var withdrawResponse = await Client.PostAsync($"/orders/{conversation.Id}/cancel", null);
+        Assert.Equal(HttpStatusCode.OK, withdrawResponse.StatusCode);
+
+        var closedSendResponse = await Client.PostAsync(messagesUrl, JsonContent(new { body = "One more thing" }));
+        Assert.Equal(HttpStatusCode.Conflict, closedSendResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Client.GetAsync(messagesUrl)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Database_ShouldRejectSecondPendingConversationFromSameBuyerForSameCar()
+    {
+        // 筛选唯一索引由数据库执行：服务层的检查在两次请求同时到达时拦不住，
+        // 所以直接写数据库验证索引本身。InMemory 提供者不执行唯一索引，只能在 SQL Server 上验证
+        var nowUtc = DateTime.UtcNow;
+
+        await using var db = CreateDbContext();
+
+        var seller = new User
+        {
+            Username = "index-seller",
+            Email = "index-seller@example.com",
+            PasswordHash = "test-hash",
+            Role = UserRole.User,
+            EmailConfirmed = true,
+            CreatedAt = nowUtc,
+            UpdatedAt = nowUtc
+        };
+        var buyer = new User
+        {
+            Username = "index-buyer",
+            Email = "index-buyer@example.com",
+            PasswordHash = "test-hash",
+            Role = UserRole.User,
+            EmailConfirmed = true,
+            CreatedAt = nowUtc,
+            UpdatedAt = nowUtc
+        };
+        db.Users.AddRange(seller, buyer);
+        await db.SaveChangesAsync();
+
+        var car = new Car
+        {
+            Title = "Index test car",
+            Brand = "Toyota",
+            Model = "Corolla",
+            Year = 2020,
+            Price = 10000m,
+            Mileage = 50000,
+            SellerId = seller.Id,
+            Status = CarStatus.Published,
+            CreatedAt = nowUtc,
+            UpdatedAt = nowUtc
+        };
+        db.Cars.Add(car);
+        await db.SaveChangesAsync();
+
+        Order NewConversation(OrderStatus status)
+        {
+            return new Order
+            {
+                CarId = car.Id,
+                BuyerId = buyer.Id,
+                SellerId = seller.Id,
+                Price = car.Price,
+                Status = status,
+                CreatedAt = nowUtc,
+                UpdatedAt = nowUtc
+            };
+        }
+
+        // 第一个 Pending 对话可以保存
+        var first = NewConversation(OrderStatus.Pending);
+        db.Orders.Add(first);
+        await db.SaveChangesAsync();
+
+        // 同一个买家、同一辆车的第二个 Pending 对话被索引拒绝
+        db.Orders.Add(NewConversation(OrderStatus.Pending));
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        db.ChangeTracker.Clear();
+
+        // 第一个对话被关闭后，同一个买家可以再保存一个 Pending 对话
+        var tracked = await db.Orders.SingleAsync(o => o.Id == first.Id);
+        tracked.Status = OrderStatus.Cancelled;
+        await db.SaveChangesAsync();
+
+        db.Orders.Add(NewConversation(OrderStatus.Pending));
+        await db.SaveChangesAsync();
+
+        Assert.Equal(2, await db.Orders.CountAsync());
     }
 
     [Fact]
@@ -460,8 +737,7 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
         var soldCar = marketCars.Single(car => car.Status == CarStatus.Sold);
 
         db.Orders.AddRange(
-            // 本月第一刻创建：计入 monthlyOrders。
-            // 本月完成：计入 monthlyRevenue。
+            // 本月完成：计入 monthlyOrders（成交数）和 monthlyRevenue。
             new Order
             {
                 CarId = soldCar.Id,
@@ -473,8 +749,8 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
                 UpdatedAt = nowUtc
             },
 
-            // Pending 订单计入 monthlyOrders，
-            // 但不计入 monthlyRevenue。
+            // Pending 的对话还不是成交：
+            // 既不计入 monthlyOrders，也不计入 monthlyRevenue。
             new Order
             {
                 CarId = soldCar.Id,
@@ -486,8 +762,8 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
                 UpdatedAt = nowUtc
             },
 
-            // 上月创建，不计入 monthlyOrders；
-            // 本月完成，所以计入 monthlyRevenue。
+            // 上月创建、本月完成：成交时间在本月，
+            // 所以同时计入 monthlyOrders 和 monthlyRevenue。
             new Order
             {
                 CarId = soldCar.Id,
@@ -500,7 +776,7 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
             },
 
             // 下月第一刻创建并完成，
-            // 不进入当前月份的订单量和成交额。
+            // 不进入当前月份的成交数和成交额。
             new Order
             {
                 CarId = soldCar.Id,
@@ -510,6 +786,19 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
                 Status = OrderStatus.Completed,
                 CreatedAt = startOfNextMonth,
                 UpdatedAt = startOfNextMonth
+            },
+
+            // 本月创建、已经关闭的对话：不是成交，不计入 monthlyOrders，
+            // 也不计入 monthlyRevenue。如果成交数按创建的订单数统计，这一笔会被多算
+            new Order
+            {
+                CarId = soldCar.Id,
+                BuyerId = buyer.Id,
+                SellerId = seller.Id,
+                Price = 7000m,
+                Status = OrderStatus.Cancelled,
+                CreatedAt = startOfMonth,
+                UpdatedAt = nowUtc
             });
 
         await db.SaveChangesAsync();
@@ -553,8 +842,8 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
         // 测试数据库保留 1 个 Admin，再加入 seller 和 buyer。
         Assert.Equal(3, stats.TotalUsers);
 
-        // 当前月创建了 2 个订单；
-        // 当前月完成金额为 10000 + 20000。
+        // 当前月成交了 2 笔（Pending 和已关闭的对话不计入）；
+        // 当前月成交金额为 10000 + 20000。
         Assert.Equal(2, stats.MonthlyOrders);
         Assert.Equal(30000m, stats.MonthlyRevenue);
 
