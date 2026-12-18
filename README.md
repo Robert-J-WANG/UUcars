@@ -21,11 +21,13 @@ frontend and an Azure production deployment.
   pages and on public seller profiles
 - List a car as a draft with photos, then submit it for review before it is
   published
+- Edit a published listing, withdraw it or mark it sold elsewhere
 - Receive notifications in real time
 
 **Administration**
 
-- Approve or reject listings, with an audit log of administrative actions
+- Approve listings, reject or take them down with a reason, and remove cars, with
+  an audit log of administrative actions
 - View marketplace statistics, trends and brand distribution
 
 **Engineering**

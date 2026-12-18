@@ -81,13 +81,20 @@ opt-in, not part of every production build.
 |---|---|
 | `/` | Entry page: brand search, brand and budget shortcuts, a carousel of the latest listings, platform features and a seller call to action. Every entry leads to `/cars` with the matching query parameters. |
 | `/cars` | Full results with filters, sort and pagination. All three are held in URL parameters, so a refresh or a shared link keeps them. |
-| `/cars/:id` | Vehicle detail with the seller's rating, same-brand suggestions and a link back to the previous results. Edit and submit actions appear only for the seller's drafts. |
+| `/cars/:id` | Vehicle detail with the seller's rating, same-brand suggestions and a link back to the previous results. The owner sees the actions for the listing's status, a buyer can save the car or contact the seller, and a signed-out visitor is asked to sign in. |
 | `/sellers/:id` | Public seller profile with joining date, rating breakdown and each review with its vehicle. |
 
 Authenticated pages cover listing creation and editing, the profile area
 (listings, favourites, purchases and sales), the Messages inbox and conversation
 pages, and the Admin area. Purchases and sales list completed deals only; buyers
-review the seller of a completed purchase from the purchases list.
+review the seller of a completed purchase from the purchases list. The edit page
+accepts the signed-in seller's own drafts and published listings. Saving a published listing returns to the
+page the seller came from; a draft stays open so photos can be added and the
+listing submitted.
+
+The Admin area has a dashboard, the pending-review queue and `/admin/cars`, which
+lists cars by status (`status` URL parameter). Rejecting and taking down a
+listing open the same reason dialog.
 
 ### Conversations and messaging
 
@@ -114,9 +121,11 @@ review the seller of a completed purchase from the purchases list.
   expanded from. The layout renders the window, while the pages and menus that
   open it are rendered elsewhere, so its open state is a Zustand store
   (`chatStore`); `useOpenConversation` chooses the window or the page.
-- The vehicle page shows Contact seller, which opens a dialog for the first
-  message, or View conversation when the signed-in buyer already has an open
-  conversation about that car.
+- `ContactSellerButton` on the vehicle page and on saved cars shows Contact
+  seller, which opens a dialog for the first message, or View conversation when
+  the signed-in buyer already has an open conversation about that car. A seller
+  reaches the conversation that completed a sale with View conversation on the
+  sold car.
 
 Messages are read through TanStack Query. They refresh after a send and, once
 the cached data is stale, when the page regains focus; the chat window also
@@ -129,6 +138,8 @@ is also refreshed after a conversation is read.
 | Component or module | Responsibility |
 |---|---|
 | `CarCard` and `CarGrid` | One vehicle card for every listing view. Pages pass a `badge`, `actions` and `linkToDetail`; actions sit outside the card link. |
+| `ListingActions` | The owner's actions for a draft, published or sold car, shared by My Listings and the vehicle page. Deleting, withdrawing and marking sold are confirmed first. |
+| `ReasonDialog` | The required reason for an Admin rejection or take-down. |
 | `OrderRow` and `OrderList` | One completed-deal row for purchases and sales, chosen by `perspective`; `OrderList` also frames the conversation lists. |
 | `StatusBadge` | One label and colour per vehicle and order status. |
 | `CarThumbnail` | Cover image with lazy loading and a shared placeholder. |
@@ -216,14 +227,14 @@ SignalR and the Hangfire HTML Dashboard do not all use that envelope.
 | Authentication | `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `POST /auth/refresh`, `POST /auth/logout` |
 | Account recovery | `GET /auth/verify-email?token=...`, `POST /auth/resend-verification`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
 | Current user | `GET /users/me`, `PUT /users/me` |
-| Vehicles | `GET /cars`, `GET /cars/{id}`, `POST /cars`, `PUT /cars/{id}`, `DELETE /cars/{id}`, `POST /cars/{id}/submit`, `GET /cars/my-listings` |
+| Vehicles | `GET /cars`, `GET /cars/{id}`, `POST /cars`, `PUT /cars/{id}`, `DELETE /cars/{id}`, `POST /cars/{id}/submit`, `POST /cars/{id}/withdraw`, `POST /cars/{id}/sold-elsewhere`, `GET /cars/my-listings` |
 | Vehicle images | `POST /cars/{id}/images`, `POST /cars/{id}/images/batch`, `PUT /cars/{id}/images/reorder`, `DELETE /cars/{id}/images/{imageId}` |
 | Favourites | `GET /favorites`, `GET /favorites/{carId}`, `POST /favorites/{carId}`, `DELETE /favorites/{carId}` |
 | Conversations (orders) | `POST /orders`, `GET /orders/{id}`, `POST /orders/{id}/cancel`, `POST /orders/{id}/close`, `POST /orders/{id}/complete`, `GET /orders/my-conversations`, `GET /orders/my-purchases`, `GET /orders/my-sales`, `GET /orders/unread-count`, `GET /orders/open-conversation?carId=...` |
 | Messages | `GET /orders/{orderId}/messages`, `POST /orders/{orderId}/messages`, `POST /orders/{orderId}/messages/read` |
 | Reviews | `POST /reviews`, `GET /reviews/seller/{id}` |
 | Notifications | `GET /notifications`, `PUT /notifications/{id}/read`, `PUT /notifications/read-all` |
-| Admin | `GET /admin/stats`, `GET /admin/cars/pending`, `POST /admin/cars/{id}/approve`, `POST /admin/cars/{id}/reject`, `DELETE /admin/cars/{id}`, `GET /admin/audit-logs` |
+| Admin | `GET /admin/stats`, `GET /admin/cars?status=...`, `GET /admin/cars/pending`, `POST /admin/cars/{id}/approve`, `POST /admin/cars/{id}/reject`, `POST /admin/cars/{id}/take-down`, `DELETE /admin/cars/{id}`, `GET /admin/audit-logs` |
 | Hangfire Dashboard | `/admin/hangfire/*` (Admin only) |
 | SignalR | `/hubs/notification` |
 
@@ -252,6 +263,42 @@ Interactive Scalar documentation is available at
 `http://localhost:5065/scalar/v1` with the native `http` Development profile.
 The default Compose API uses Production on port 8080 and does not expose Scalar.
 
+## Listing lifecycle
+
+The vehicle statuses are `Draft`, `PendingReview`, `Published`, `Sold` and
+`Deleted`. The rules live in `CarService` and `AdminCarService`.
+
+| From | To | Who and how |
+|---|---|---|
+| `Draft` | `PendingReview` | The seller submits it. |
+| `PendingReview` | `Published` | An Admin approves it. |
+| `PendingReview` | `Draft` | An Admin rejects it with a reason. |
+| `Published` | `Draft` | The seller withdraws it, or an Admin takes it down with a reason. |
+| `Published` | `Sold` | The seller sells to the buyer of a conversation, or marks it sold elsewhere. |
+| `Draft` | `Deleted` | The seller deletes it. |
+| Any | `Deleted` | An Admin removes it. |
+
+- The seller edits the details and images of a draft or a published listing. A
+  published listing is not reviewed again. Sold listings cannot be edited or
+  deleted by the seller.
+- Withdrawal, take-down, sale elsewhere and Admin removal close every open
+  conversation about the car through `ListingConversationCloser`. The car and
+  the conversations are written in one save, and buyers are notified after it
+  succeeds.
+- A save that meets a newer `RowVersion` returns 409. Image operations write
+  only `CarImages` and are not covered by that check.
+- Edits and transitions that affect a published listing clear the published-list
+  cache.
+- A rejection or take-down reason is required, at most 150 characters. It is
+  sent to the seller and recorded in the audit log; the car row does not store
+  it. Buyers are told only that the car is no longer available.
+- `saleConversationId` is returned only on the owner's own listing list and
+  vehicle detail, for a car sold to a buyer. Public, favourite and Admin
+  responses leave it null.
+- Listing notifications use `CarApproved`, `CarRejected` and `ListingTakenDown`,
+  with the car Id as `relatedId`. Buyers receive `ListingWithdrawn` or
+  `ConversationClosed`, with the conversation Id.
+
 ## Conversations
 
 An order is a conversation between a buyer and the seller of a car, and records
@@ -264,7 +311,10 @@ the sale when it is completed. The rules live in `OrderService` and
   and returns 409, and the filtered unique index
   `IX_Orders_CarId_BuyerId_Pending` rejects concurrent duplicates.
 - The buyer closes a conversation with `cancel` and the seller with `close`;
-  neither changes the car.
+  neither changes the car. A conversation is also closed when its car leaves
+  `Published` without being sold to that buyer.
+- While a conversation is open, order responses return the car's current listing
+  price; a completed or closed one returns the price stored on the order.
 - The seller sells to one buyer with `complete`. In one save the chosen order
   becomes `Completed` at the car's current listing price, the car becomes
   `Sold` and every other open conversation about the car is closed. The car's
@@ -277,8 +327,8 @@ the sale when it is completed. The rules live in `OrderService` and
   policy, bodies are limited to 1000 characters and stored as text, and message
   text is never logged.
 - Conversation notifications use the types `NewOrder`, `OrderCancelled`,
-  `ConversationClosed` and `SaleConfirmed`; `relatedId` is the conversation Id
-  and the frontend opens `/messages/:id`.
+  `ConversationClosed`, `ListingWithdrawn` and `SaleConfirmed`; `relatedId` is
+  the conversation Id and the frontend opens `/messages/:id`.
 - `GET /admin/stats` reports `monthlyOrders` as the orders completed in the
   current month, by completion time, and `monthlyRevenue` as the sum of their
   prices. The platform does not handle payments, so the sum is the listed price
