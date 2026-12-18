@@ -1775,3 +1775,201 @@ git commit -m "docs: add the Step 80 notes"
 ```
 
 通过条件：`git status --short` 没有输出。
+
+## Step 81 · Admin 下架车辆、带原因的拒绝与按状态查看
+
+### 这一步做什么
+
+卖家现在可以修改和撤回自己的车源（Step 80），Admin 能做的仍然只有审核和删除。阅读 `AdminCarService` 和 `AdminController` 可以确认四个问题：
+
+1. **发现已发布车辆的信息有问题时只能删除。** 删除后卖家无法修改再提交，也收不到任何通知。
+2. **拒绝审核没有原因。** 卖家只收到一句固定的 "was not approved. Please review and resubmit."，不知道要改什么。
+3. **看不到待审核以外的车辆。** Admin 的车辆列表只有 `GET /admin/cars/pending`。
+4. **删除车辆不处理对话。** 被删除车辆上的对话仍然是 `Pending`。
+
+这一步之后，三个让车辆离开当前状态的 Admin 操作分别是：
+
+| 操作 | 车辆状态 | 原因 | 卖家通知 | 未关闭的对话 |
+| --- | --- | --- | --- | --- |
+| 拒绝审核 | `PendingReview` → `Draft` | 必填 | 带原因 | 不处理 |
+| 下架 | `Published` → `Draft` | 必填 | 带原因 | 全部关闭，通知买家 |
+| 删除 | 任何状态 → `Deleted` | 不需要 | 不发送 | 全部关闭，通知买家 |
+
+车辆状态不增加，原因也不在车辆表里新增列，所以没有迁移。这一步只修改后端和测试。开发继续在 `feature/v4-listing-lifecycle` 分支上进行，起点是 `57455bb`。
+
+### 1. 关闭对话的规则由两个服务共用
+
+卖家撤回车辆时，关闭对话的代码写在 `CarService` 的私有方法里（Step 80）。下架和删除由 `AdminCarService` 执行，需要同一条规则。复制一份意味着以后要同时维护两处，所以这部分移到一个单独的类 `ListingConversationCloser`：
+
+```csharp
+// 只修改状态，不保存：这些订单由 DbContext 跟踪，调用方保存车辆时一起写入
+public async Task<List<Order>> CloseAsync(int carId, CancellationToken cancellationToken = default)
+{
+    var now = DateTime.UtcNow;
+    var openConversations = await _orderRepository.GetOpenByCarAsync(carId, cancellationToken);
+    foreach (var conversation in openConversations)
+    {
+        conversation.Status = OrderStatus.Cancelled;
+        conversation.UpdatedAt = now;
+    }
+
+    return openConversations;
+}
+```
+
+另一个方法 `NotifyBuyersAsync` 给这些对话的买家发通知。分成两个方法，是因为两件事发生在保存的两边：对话状态要在保存车辆之前改好，才能在同一次 `SaveChangesAsync` 里一起写入；通知要在保存成功之后才发。返回值把被关闭的对话从第一步带到第二步。
+
+`CarService` 和 `AdminCarService` 都依赖这个类，`CarService` 不再直接依赖订单仓储和通知服务。它在 `Program.cs` 里注册为 Scoped。同一个请求里，订单仓储和车辆仓储拿到的是同一个 `DbContext`，所以保存车辆时仍然会把改过的对话一起写入。
+
+### 2. 拒绝和下架必须给出原因
+
+#### 2.1 原因的长度上限
+
+两个接口使用同一个请求类型：
+
+```csharp
+public class AdminReasonRequest
+{
+    // 通知内容列最长 300：车辆标题最多 100 个字符，原因限制在 150 以内才放得下
+    public const int ReasonMaxLength = 150;
+
+    [Required(ErrorMessage = "Reason is required.")]
+    [MaxLength(ReasonMaxLength, ErrorMessage = "Reason must not exceed 150 characters.")]
+    public string Reason { get; set; } = string.Empty;
+}
+```
+
+原因会拼进给卖家的通知。通知的 `Message` 列最长 300 个字符，超过时数据库拒绝写入；固定文字加上最长 100 个字符的车辆标题之后，150 个字符的原因仍然放得下。
+
+`[Required]` 对字符串的判断是去掉首尾空白后不能为空，所以只填空格也会返回 400。控制器带有 `[ApiController]`，校验失败时请求不会进入服务层。服务层再用 `Trim()` 去掉首尾空白。
+
+#### 2.2 原因写进通知和审计日志
+
+`RejectAsync` 多接收一个 `reason` 参数，通知文字改为：
+
+```csharp
+$"Your car listing \"{car.Title}\" was not approved: {reason}",
+```
+
+审计日志的 `Detail` 列记录 `Reason: …`。原因不存进车辆表：卖家通过通知得知，事后追查看审计日志。
+
+拒绝接口原来没有请求体，现在请求体是必填的。这是对接口契约的破坏性变更：前端的 `adminApi.reject` 目前不带请求体，这样的请求会被拒绝。后端和前端需要一起发布。
+
+### 3. 下架已发布车辆
+
+下架把车辆改回 `Draft` 而不是 `Deleted`：卖家可以按原因修改，再重新提交审核。
+
+```csharp
+if (car.Status != CarStatus.Published)
+    throw new CarStatusException(car.Id, car.Status, CarStatus.Published);
+
+car.Status = CarStatus.Draft;
+car.UpdatedAt = DateTime.UtcNow;
+
+// 车辆和对话在同一次保存里写入
+var closedConversations = await _conversationCloser.CloseAsync(car.Id, cancellationToken);
+var updated = await SaveCarAsync(car, cancellationToken);
+
+await _cache.RemoveByPrefixAsync(CacheKeys.PublishedCarsPrefix, cancellationToken);
+```
+
+保存成功之后，卖家和买家收到不同的内容：
+
+| 接收人 | 通知类型 | `relatedId` | 内容 |
+| --- | --- | --- | --- |
+| 卖家 | `ListingTakenDown`（新增） | 车辆 Id | 车辆已下架，附原因 |
+| 对话被关闭的买家 | `ConversationClosed` | 对话 Id | 车辆不再出售，对话已关闭 |
+
+下架原因是平台对卖家的说明，买家只需要知道对话关闭了。最后写一条 `CarTakenDown` 审计日志。
+
+### 4. 删除车辆也关闭对话
+
+`AdminDeleteAsync` 原来只修改车辆状态。现在它和下架一样，先用 `CloseAsync` 改好对话，再和车辆一起保存，之后通知买家。
+
+删除原来直接调用仓储的 `UpdateAsync`，版本号冲突时没有处理。下架和删除现在都经过 `AdminCarService` 里的 `SaveCarAsync`，冲突时返回 409，和卖家侧的处理一致（Step 80）。
+
+### 5. 按状态查看车辆
+
+下架之前要能找到车辆。新接口复用待审核列表已经在用的仓储查询 `GetPagedAsync`，状态由参数决定，分页、筛选和排序随之可用：
+
+```csharp
+[HttpGet("cars")]
+public async Task<IActionResult> GetCars(
+    [FromQuery] CarStatus? status,
+    [FromQuery] CarQueryRequest query,
+    CancellationToken cancellationToken)
+{
+    var result = await _adminCarService.GetCarsByStatusAsync(
+        status ?? CarStatus.Published, query, cancellationToken);
+    return Ok(ApiResponse<PagedResponse<CarResponse>>.Ok(result));
+}
+```
+
+不传 `status` 时返回已发布的车辆。这个列表不缓存，Admin 据此做操作，需要看到当前的数据。
+
+这一步新增和改动的接口都在 `AdminController` 上，控制器整体要求 Admin 角色：
+
+| 接口 | 成功返回 | 主要失败情况 |
+| --- | --- | --- |
+| `GET /admin/cars?status=` | 200，分页的车辆 | 403 不是 Admin |
+| `POST /admin/cars/{id}/take-down` | 200 | 400 原因无效；403；404；409 车辆不是 `Published` 或并发冲突 |
+| `POST /admin/cars/{id}/reject` | 200 | 400 原因无效；403；404；409 车辆不是 `PendingReview` 或并发冲突 |
+| `DELETE /admin/cars/{id}` | 204 | 403；404；409 车辆已删除或并发冲突 |
+
+### 6. 测试与验证
+
+#### 6.1 单元测试：业务规则
+
+`AdminCarServiceTests` 增加和修改的场景：
+
+| 场景 | 验证的行为 |
+| --- | --- |
+| 下架已发布车辆 | 车辆变 `Draft`，对话关闭，缓存清理；卖家通知带去掉首尾空白的原因，买家通知里没有原因 |
+| 下架不是 `Published` 的车辆 | `Draft`、`PendingReview`、`Sold` 都抛出 `CarStatusException` |
+| 保存时版本号冲突 | 抛出 `ConcurrencyException` |
+| 删除有未关闭对话的车辆 | 对话关闭，买家收到通知 |
+| 拒绝审核 | 卖家通知里包含原因 |
+
+`CarServiceTests` 改为用假仓储和假通知服务构造 `ListingConversationCloser`，撤回和在别处售出的场景不变。
+
+#### 6.2 集成测试：真实 SQL Server
+
+有三件事单元测试验证不到：通知列的长度限制、角色授权，以及审计日志（单元测试里没有当前登录用户，不会写审计）。`AdminLifecycle_RejectThenTakeDown_ShouldRequireReasonAndCloseConversation` 用最长的标题和原因走一遍：
+
+1. Admin 用空白原因拒绝返回 400，带原因拒绝返回 200；
+2. 卖家重新提交，Admin 审核通过，买家发起对话；
+3. 买家调用下架接口返回 403；
+4. Admin 按 `Published` 查到这辆车，然后下架；
+5. 数据库里车辆是 `Draft`，对话是 `Cancelled`，卖家通知和 `CarTakenDown` 审计日志都带原因。
+
+#### 6.3 验证结果
+
+启动 Docker 后运行 `dotnet test UUcars.Tests/UUcars.Tests.csproj`：全部测试通过。
+
+### 7. 提交到功能分支
+
+实现和测试是一个改动，放在一个提交里；设计文档里补充的原因长度单独提交。
+
+```bash
+git add UUcars.API UUcars.Tests
+git commit -m "feat(admin): take down listings and require a reason for rejection"
+```
+
+```bash
+git add docs/design/v4.md
+git commit -m "docs: limit the admin reason to 150 characters"
+```
+
+| 提交 | 提交信息 | 内容 |
+| --- | --- | --- |
+| `1be923c` | `feat(admin): take down listings and require a reason for rejection` | 下架、原因、按状态查看、删除时关闭对话、共用的关闭对话类和测试 |
+| `29c793e` | `docs: limit the admin reason to 150 characters` | 设计文档里的原因长度上限 |
+
+这一步的学习笔记最后单独提交：
+
+```bash
+git add docs/learning/steps_v4.md
+git commit -m "docs: add the Step 81 notes"
+```
+
+通过条件：`git status --short` 没有输出。
