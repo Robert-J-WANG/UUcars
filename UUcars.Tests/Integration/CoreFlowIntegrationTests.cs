@@ -511,6 +511,74 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task SellerLifecycle_EditThenWithdrawPublishedCar_ShouldCloseOpenConversation()
+    {
+        // 在真实的 SQL Server 上验证：已上架车辆可以改价，对话列表显示新价格；
+        // 撤回时车辆和对话在同一次保存里一起改变
+        var sellerToken = await RegisterAndLoginAsync("seller@example.com", "seller");
+        SetBearerToken(sellerToken);
+        var createResponse = await Client.PostAsync("/cars", JsonContent(new
+        {
+            title = "2018 Toyota Prius", brand = "Toyota", model = "Prius",
+            year = 2018, price = 15000, mileage = 90000
+        }));
+        var car = (await DeserializeAsync<ApiResponse<CarData>>(createResponse))!.Data!;
+        await Client.PostAsync($"/cars/{car.Id}/submit", null);
+
+        var adminLoginResponse = await Client.PostAsync("/auth/login", JsonContent(new
+        {
+            email = "admin@uucars.com",
+            password = "Admin@123456"
+        }));
+        var adminToken = (await DeserializeAsync<ApiResponse<LoginData>>(adminLoginResponse))!.Data!.Token;
+        SetBearerToken(adminToken);
+        await Client.PostAsync($"/admin/cars/{car.Id}/approve", null);
+
+        var buyerToken = await RegisterAndLoginAsync("buyer@example.com", "buyer");
+        SetBearerToken(buyerToken);
+        var conversationResponse = await Client.PostAsync("/orders", JsonContent(new
+        {
+            carId = car.Id,
+            message = "Is it still available?"
+        }));
+        var conversation = (await DeserializeAsync<ApiResponse<OrderData>>(conversationResponse))!.Data!;
+
+        // 卖家直接修改已上架车辆的价格
+        SetBearerToken(sellerToken);
+        var updateResponse = await Client.PutAsync($"/cars/{car.Id}", JsonContent(new
+        {
+            title = "2018 Toyota Prius", brand = "Toyota", model = "Prius",
+            year = 2018, price = 14000, mileage = 90000
+        }));
+        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+
+        // 买家的对话列表显示当前价格
+        SetBearerToken(buyerToken);
+        var listResponse = await Client.GetAsync("/orders/my-conversations");
+        var list = (await DeserializeAsync<ApiResponse<PagedData<OrderData>>>(listResponse))!.Data!;
+        Assert.Equal(14000, Assert.Single(list.Items).Price);
+
+        // 卖家撤回车辆
+        SetBearerToken(sellerToken);
+        var withdrawResponse = await Client.PostAsync($"/cars/{car.Id}/withdraw", null);
+        Assert.Equal(HttpStatusCode.OK, withdrawResponse.StatusCode);
+
+        // 对话已关闭：可以阅读，不能再发送
+        SetBearerToken(buyerToken);
+        var closedResponse = await Client.GetAsync($"/orders/{conversation.Id}");
+        var closed = (await DeserializeAsync<ApiResponse<OrderData>>(closedResponse))!.Data!;
+        Assert.Equal("Cancelled", closed.Status);
+        Assert.Equal("Draft", closed.CarStatus);
+        var sendResponse = await Client.PostAsync(
+            $"/orders/{conversation.Id}/messages", JsonContent(new { body = "Hello?" }));
+        Assert.Equal(HttpStatusCode.Conflict, sendResponse.StatusCode);
+
+        // 撤回后的车辆对公众不可见
+        ClearBearerToken();
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync($"/cars/{car.Id}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Database_ShouldRejectSecondPendingConversationFromSameBuyerForSameCar()
     {
         // 筛选唯一索引由数据库执行：服务层的检查在两次请求同时到达时拦不住，

@@ -89,6 +89,34 @@ public class CarsController : ControllerBase
         return NoContent();
     }
 
+    // POST /cars/{id}/withdraw
+    [HttpPost("{id:int}/withdraw")]
+    [Authorize]
+    [EnableRateLimiting(RateLimitPolicies.Write)]
+    public async Task<IActionResult> Withdraw(int id, CancellationToken cancellationToken)
+    {
+        var currentUserId = _currentUserService.GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized(ApiResponse<object>.Fail("Invalid token."));
+
+        var car = await _carService.WithdrawAsync(id, currentUserId.Value, cancellationToken);
+        return Ok(ApiResponse<CarResponse>.Ok(car, "Listing withdrawn successfully."));
+    }
+
+    // POST /cars/{id}/sold-elsewhere
+    [HttpPost("{id:int}/sold-elsewhere")]
+    [Authorize]
+    [EnableRateLimiting(RateLimitPolicies.Write)]
+    public async Task<IActionResult> SoldElsewhere(int id, CancellationToken cancellationToken)
+    {
+        var currentUserId = _currentUserService.GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized(ApiResponse<object>.Fail("Invalid token."));
+
+        var car = await _carService.MarkSoldElsewhereAsync(id, currentUserId.Value, cancellationToken);
+        return Ok(ApiResponse<CarResponse>.Ok(car, "Listing marked as sold."));
+    }
+
     // POST /cars/{id}/images
     [HttpPost("{id:int}/images")]
     [Authorize]

@@ -5,6 +5,7 @@ using UUcars.API.Entities;
 using UUcars.API.Entities.Enums;
 using UUcars.API.Exceptions;
 using UUcars.API.Services;
+using UUcars.API.Services.Cache;
 using UUcars.Tests.Fakes;
 
 namespace UUcars.Tests.Services;
@@ -14,12 +15,17 @@ public class CarServiceTests
     private static CarService CreateService(
         FakeCarRepository carRepo,
         FakeCarImageRepository? imageRepo = null,
-        FakeStorageService? storageService = null) // ← 新增可选参数
+        FakeStorageService? storageService = null, // ← 新增可选参数
+        FakeCacheService? cache = null,
+        FakeOrderRepository? orderRepo = null,
+        FakeNotificationService? notificationService = null)
     {
         return new CarService(
-            new FakeCacheService(),
+            cache ?? new FakeCacheService(),
             imageRepo ?? new FakeCarImageRepository(),
             carRepo,
+            orderRepo ?? new FakeOrderRepository(),
+            notificationService ?? new FakeNotificationService(),
             NullLogger<CarService>.Instance,
             storageService ?? new FakeStorageService() // ← 新增传入
         );
@@ -371,6 +377,138 @@ public class CarServiceTests
             Headers = new HeaderDictionary(),
             ContentType = "image/jpeg"
         };
+    }
+
+    // ===== 已上架车源的生命周期 =====
+
+    private static Car ListedCar(CarStatus status = CarStatus.Published) => new()
+    {
+        Id = 1, SellerId = 10, Status = status,
+        Title = "2020 BMW 3 Series", Brand = "BMW", Model = "3 Series",
+        Year = 2020, Price = 26000, Mileage = 15000
+    };
+
+    private static Order Conversation(int id, int buyerId, OrderStatus status) => new()
+    {
+        Id = id, CarId = 1, BuyerId = buyerId, SellerId = 10, Price = 26000, Status = status
+    };
+
+    private static CarUpdateRequest NewDetails() => new()
+    {
+        Title = "2020 BMW 320i", Brand = "BMW", Model = "3 Series",
+        Year = 2020, Price = 24500, Mileage = 16000
+    };
+
+    [Fact]
+    public async Task UpdateAsync_WhenPublishedAndOwner_ShouldUpdateAndClearPublishedCache()
+    {
+        var repo = new FakeCarRepository();
+        repo.Seed(ListedCar());
+        var cache = new FakeCacheService();
+        var service = CreateService(repo, cache: cache);
+
+        var result = await service.UpdateAsync(1, 10, NewDetails());
+
+        // 改完仍然是 Published，不需要重新审核
+        Assert.Equal("Published", result.Status);
+        Assert.Equal(24500, result.Price);
+        Assert.Contains(CacheKeys.PublishedCarsPrefix, cache.RemovedPrefixes);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenCarChangedMeanwhile_ShouldThrowConcurrencyException()
+    {
+        var repo = new ConcurrencyCarRepository();
+        repo.Seed(ListedCar());
+        var service = CreateService(repo);
+
+        await Assert.ThrowsAsync<ConcurrencyException>(() => service.UpdateAsync(1, 10, NewDetails()));
+    }
+
+    [Fact]
+    public async Task WithdrawAsync_WhenPublished_ShouldReturnToDraftAndCloseOpenConversations()
+    {
+        var repo = new FakeCarRepository();
+        repo.Seed(ListedCar());
+        var orders = new FakeOrderRepository();
+        var open = Conversation(1, 2, OrderStatus.Pending);
+        orders.Seed(open);
+        orders.Seed(Conversation(2, 3, OrderStatus.Cancelled));
+        var notifications = new FakeNotificationService();
+        var cache = new FakeCacheService();
+        var service = CreateService(repo, cache: cache, orderRepo: orders, notificationService: notifications);
+
+        var result = await service.WithdrawAsync(1, 10);
+
+        Assert.Equal("Draft", result.Status);
+        Assert.Equal(OrderStatus.Cancelled, open.Status);
+        // 只通知对话还开着的买家
+        var notification = Assert.Single(notifications.SentNotifications);
+        Assert.Equal(2, notification.UserId);
+        Assert.Equal(NotificationTypes.ListingWithdrawn, notification.Type);
+        Assert.Equal(1, notification.RelatedId);
+        Assert.Contains(CacheKeys.PublishedCarsPrefix, cache.RemovedPrefixes);
+    }
+
+    [Fact]
+    public async Task MarkSoldElsewhereAsync_WhenPublished_ShouldMarkSoldWithoutCompletingAConversation()
+    {
+        var repo = new FakeCarRepository();
+        repo.Seed(ListedCar());
+        var orders = new FakeOrderRepository();
+        var open = Conversation(1, 2, OrderStatus.Pending);
+        orders.Seed(open);
+        var notifications = new FakeNotificationService();
+        var service = CreateService(repo, orderRepo: orders, notificationService: notifications);
+
+        var result = await service.MarkSoldElsewhereAsync(1, 10);
+
+        Assert.Equal("Sold", result.Status);
+        // 没有买家：对话是关闭而不是完成，之后也就没有可评价的成交
+        Assert.Equal(OrderStatus.Cancelled, open.Status);
+        Assert.Equal(NotificationTypes.ConversationClosed, Assert.Single(notifications.SentNotifications).Type);
+    }
+
+    [Theory]
+    [InlineData(CarStatus.Draft)]
+    [InlineData(CarStatus.PendingReview)]
+    [InlineData(CarStatus.Sold)]
+    public async Task WithdrawAsync_WhenNotPublished_ShouldThrowCarStatusException(CarStatus status)
+    {
+        var repo = new FakeCarRepository();
+        repo.Seed(ListedCar(status));
+        var service = CreateService(repo);
+
+        await Assert.ThrowsAsync<CarStatusException>(() => service.WithdrawAsync(1, 10));
+    }
+
+    [Fact]
+    public async Task WithdrawAsync_WhenNotOwner_ShouldThrowForbiddenException()
+    {
+        var repo = new FakeCarRepository();
+        repo.Seed(ListedCar());
+        var service = CreateService(repo);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.WithdrawAsync(1, 99));
+    }
+
+    [Fact]
+    public async Task ReorderImagesAsync_WhenPublished_ShouldSucceedAndClearPublishedCache()
+    {
+        var repo = new FakeCarRepository();
+        repo.Seed(ListedCar());
+        var images = new FakeCarImageRepository();
+        images.Seed(new CarImage { Id = 1, CarId = 1, ImageUrl = "https://example.test/cars/a.jpg", SortOrder = 0 });
+        var cache = new FakeCacheService();
+        var service = CreateService(repo, images, cache: cache);
+
+        var result = await service.ReorderImagesAsync(1, 10, new CarImageReorderRequest
+        {
+            Items = [new CarImageOrderItem { ImageId = 1, SortOrder = 3 }]
+        });
+
+        Assert.Equal(3, Assert.Single(result).SortOrder);
+        Assert.Contains(CacheKeys.PublishedCarsPrefix, cache.RemovedPrefixes);
     }
 }
 
