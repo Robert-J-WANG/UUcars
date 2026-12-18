@@ -3,6 +3,7 @@ import type { CarFormValues } from "@/components/CarForm";
 import CarForm from "@/components/CarForm";
 import ImageUploader from "@/components/ImageUploader";
 import { Button } from "@/components/ui/button";
+import { useAuthStore } from "@/stores/authStore";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
@@ -14,6 +15,7 @@ export default function EditCarPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const userId = useAuthStore((state) => state.user?.id);
 
   /* ---------- 请求车辆数据-用于表单回填 --------- */
   const { data: car, isLoading } = useQuery({
@@ -63,14 +65,21 @@ export default function EditCarPage() {
   if (isLoading) return <div className="p-8">Loading...</div>;
   if (!car) return <div className="p-8">Car not found.</div>;
 
-  // 草稿和已发布的车可以编辑；审核中和已售的车不能
+  // 只有车主能编辑，草稿和已发布的车可以编辑，审核中和已售的车不能。
+  // 已发布车辆的详情对所有人公开，读得到不代表可以改，所以页面要自己判断车主；
+  // 真正的权限仍由后端检查
   const isPublished = car.status === "Published";
-  if (car.status !== "Draft" && !isPublished) {
+  const blockedReason =
+    car.sellerId !== userId
+      ? "You can only edit your own listings."
+      : car.status !== "Draft" && !isPublished
+        ? `This car cannot be edited in its current status (${car.status}).`
+        : null;
+
+  if (blockedReason) {
     return (
       <div className="mx-auto max-w-3xl p-8 text-center">
-        <p className="text-text-secondary">
-          This car cannot be edited in its current status ({car.status}).
-        </p>
+        <p className="text-text-secondary">{blockedReason}</p>
         <Button
           variant="outline"
           className="mt-4"

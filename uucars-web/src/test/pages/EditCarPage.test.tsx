@@ -9,6 +9,12 @@ import type { CarDetail, CarStatus } from "@/types";
 vi.mock("@/api", () => ({
   carsApi: { getById: vi.fn(), update: vi.fn(), submit: vi.fn() },
 }));
+// 当前登录的用户：默认是车主，测试里可以换成别人
+const authState = vi.hoisted(() => ({ userId: 10 }));
+vi.mock("@/stores/authStore", () => ({
+  useAuthStore: (selector: (state: { user: { id: number } }) => unknown) =>
+    selector({ user: { id: authState.userId } }),
+}));
 // 图片上传和表单各有自己的行为，这里只验证页面按车辆状态显示什么
 vi.mock("@/components/ImageUploader", () => ({ default: () => <p>image uploader</p> }));
 // 表单换成一个按钮：点击它相当于提交表单
@@ -69,6 +75,20 @@ const renderFromAnotherPage = () =>
   );
 
 describe("EditCarPage", () => {
+  beforeEach(() => {
+    authState.userId = 10;
+  });
+
+  it("别人的已发布车辆不显示编辑表单", async () => {
+    authState.userId = 99;
+    vi.mocked(carsApi.getById).mockResolvedValue(car("Published"));
+    renderPage();
+
+    expect(await screen.findByText("You can only edit your own listings.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "save form" })).not.toBeInTheDocument();
+    expect(screen.queryByText("image uploader")).not.toBeInTheDocument();
+  });
+
   it("已发布的车可以编辑，提示改动立即生效，没有提交审核按钮", async () => {
     vi.mocked(carsApi.getById).mockResolvedValue(car("Published"));
     renderPage();
