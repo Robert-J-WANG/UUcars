@@ -511,6 +511,42 @@ public class CarServiceTests
         Assert.Equal(3, Assert.Single(result).SortOrder);
         Assert.Contains(CacheKeys.PublishedCarsPrefix, cache.RemovedPrefixes);
     }
+
+    // ===== 已售车辆的成交对话 =====
+
+    [Fact]
+    public async Task GetDetailAsync_WhenSold_ShouldReturnSaleConversationToOwnerOnly()
+    {
+        var repo = new FakeCarRepository();
+        var car = ListedCar(CarStatus.Sold);
+        car.Orders =
+        [
+            Conversation(1, 2, OrderStatus.Cancelled),
+            Conversation(2, 3, OrderStatus.Completed)
+        ];
+        repo.Seed(car);
+        var service = CreateService(repo);
+
+        var forOwner = await service.GetDetailAsync(1, 10, false);
+        var forAdmin = await service.GetDetailAsync(1, 99, true);
+
+        Assert.Equal(2, forOwner.SaleConversationId);
+        Assert.Null(forAdmin.SaleConversationId);
+    }
+
+    [Fact]
+    public async Task GetSellerCarsAsync_WhenSoldElsewhere_ShouldHaveNoSaleConversation()
+    {
+        var repo = new FakeCarRepository();
+        var car = ListedCar(CarStatus.Sold);
+        car.Orders = [Conversation(1, 2, OrderStatus.Cancelled)];
+        repo.Seed(car);
+        var service = CreateService(repo);
+
+        var result = await service.GetSellerCarsAsync(10, new CarQueryRequest());
+
+        Assert.Null(Assert.Single(result.Items).SaleConversationId);
+    }
 }
 
 // IFormFileCollection 的测试用实现

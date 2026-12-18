@@ -358,6 +358,14 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
         var completedSales = await GetOrderListAsync("/orders/my-sales?status=Completed");
         Assert.Equal(secondConversation.Id, Assert.Single(completedSales).Id);
 
+        // 车主的车辆列表和详情都带上成交对话的 Id，不是被关闭的第一个对话
+        var listingsResponse = await Client.GetAsync("/cars/my-listings");
+        var listings = (await DeserializeAsync<ApiResponse<PagedData<CarData>>>(listingsResponse))!.Data!;
+        Assert.Equal(secondConversation.Id, Assert.Single(listings.Items).SaleConversationId);
+        var soldCarResponse = await Client.GetAsync($"/cars/{car.Id}");
+        var soldCar = (await DeserializeAsync<ApiResponse<CarData>>(soldCarResponse))!.Data!;
+        Assert.Equal(secondConversation.Id, soldCar.SaleConversationId);
+
         // 对话收件箱：买家和卖家各看到这两个对话；按角色筛选后，卖家只有 selling，没有 buying
         var sellerInbox = await GetOrderListAsync("/orders/my-conversations");
         Assert.Equal(2, sellerInbox.Count);

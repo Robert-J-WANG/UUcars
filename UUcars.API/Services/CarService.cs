@@ -452,7 +452,13 @@ public class CarService
             request,
             cancellationToken);
 
-        var items = cars.Select(MapToResponse).ToList();
+        // 这个列表只给车主本人，所以可以带上成交对话的 Id
+        var items = cars.Select(car =>
+        {
+            var response = MapToResponse(car);
+            response.SaleConversationId = SaleConversationIdOf(car);
+            return response;
+        }).ToList();
 
         return PagedResponse<CarResponse>.Create(items, totalCount, request.Page, request.PageSize);
     }
@@ -480,10 +486,21 @@ public class CarService
         // 车主可以查看自己发布的车辆（Draft / PendingReview 等）
 
         if (currentUserId.HasValue && car.SellerId == currentUserId.Value && car.Status != CarStatus.Deleted)
-            return MapToDetailResponse(car);
+        {
+            var response = MapToDetailResponse(car);
+            response.SaleConversationId = SaleConversationIdOf(car);
+            return response;
+        }
 
         // 既不是 Published，也没有对应权限，对外表现为"不存在"
         throw new CarNotFoundException(carId);
+    }
+
+    // 成交对话的 Id；没有成交对话（还没卖出，或在别处售出）时为 null。
+    // 只写进返回给车主的响应：公开接口和 Admin 的列表都不带它
+    private static int? SaleConversationIdOf(Car car)
+    {
+        return car.Orders.FirstOrDefault(o => o.Status == OrderStatus.Completed)?.Id;
     }
 
     // 卖家能修改内容和图片的状态：草稿和已上架。

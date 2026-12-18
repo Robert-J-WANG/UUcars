@@ -175,6 +175,11 @@ public class EfCarRepository : ICarRepository
                 Images = c.Images
                     .OrderBy(i => i.SortOrder)
                     .Take(1)
+                    .ToList(),
+                // 成交的对话：车主用它回看和买家的聊天。一辆车最多一个已完成的订单
+                Orders = c.Orders
+                    .Where(o => o.Status == OrderStatus.Completed)
+                    .Select(o => new Order { Id = o.Id, Status = o.Status })
                     .ToList()
             })
             .ToListAsync(cancellationToken);
@@ -188,6 +193,8 @@ public class EfCarRepository : ICarRepository
         return await _context.Cars
             .Include(c => c.Seller)
             .Include(c => c.Images) // 同时加载图片列表
+            // 只加载已完成的订单：车主查看已售车辆时要跳到成交的对话
+            .Include(c => c.Orders.Where(o => o.Status == OrderStatus.Completed))
             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
     }
 }
