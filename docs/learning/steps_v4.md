@@ -1135,6 +1135,8 @@ const selectRole = (next: ConversationRole) => {
 
 筛选条件放在地址里，刷新页面和分享链接都不会丢失；不认识的值按 `all` 处理，切换筛选时只设置 `role`，页码参数随之清掉，自然回到第一页。三个按钮是一组，用 `aria-pressed` 告诉读屏软件哪一个被选中。列表沿用已有的分页组件和空状态组件，每页 10 条，查询 key 是 `["my-conversations", { role, page, pageSize }]`。
 
+页面顶部有返回入口，做法和车辆详情页、卖家主页（Step 76）一致：站内有上一页时是 "Back" 按钮，点击 `navigate(-1)` 回到来的那一页；直接打开链接时没有站内的上一页，是指向车辆列表 `/cars` 的 "Browse cars" 链接。有没有上一页，由 `location.key !== "default"` 判断，React Router 给第一个页面的 key 就是 `"default"`。
+
 #### 3.3 导航入口
 
 收件箱不放在个人中心的标签里，页脚的 Messages 链接和用户菜单里的 Messages 都进入 `/messages`。My Purchases 保留在个人中心和用户菜单里。
@@ -1350,7 +1352,7 @@ queryClient.clear();
 | --- | --- |
 | `ContactSellerDialog` | 显示车辆、卖家和价格；空消息或只有空白不提交；提交车辆 Id 和去掉首尾空白的消息；宽屏发送成功后在小窗里打开对话，窄屏进入对话页；失败时保留对话框和内容 |
 | `ConversationPage` | 显示车辆、对方、状态和每条消息；打开页面就把对方的未读消息标记已读，只有自己发的未读时不标记；发送消息并清空输入框；买家和卖家调用各自的关闭接口，卖家确认成交前先确认；已关闭的对话只读，已成交的仍可发送；读取失败显示 "Conversation not found."；Minimise 的两种去向；打开完整页时只关闭同一个对话的小窗 |
-| `MessagesPage` | 买家和卖家的对话在同一个列表；筛选按钮按角色重新请求并标记选中；地址里的 `role` 决定初始筛选，不认识的值按 `all`；空状态 |
+| `MessagesPage` | 买家和卖家的对话在同一个列表；筛选按钮按角色重新请求并标记选中；地址里的 `role` 决定初始筛选，不认识的值按 `all`；空状态；返回入口：有站内上一页时 Back 回到那一页，直接打开时是 Browse cars 链接 |
 | `ConversationRow` | 对方的名字和车辆标题、"You:" 前缀、未读圆点、状态和角色标签；紧凑样式；`onOpen` 的调用，以及按住 Ctrl 点击时保持链接行为 |
 | `MessagesMenu` | 红标数量和 `99+`；没有未读时没有红标；打开之前不请求列表；点击对话关闭面板并打开小窗；按 `Esc` 关闭 |
 | `ChatWindow` | 没有打开的对话时不显示；显示对方、车辆和消息；展开时记下来源页面；关闭、发送；已关闭的对话只读；对话不存在时的提示；退出登录后自动关闭 |
@@ -1484,10 +1486,10 @@ SELECT Status, COUNT(*) AS Total FROM Orders GROUP BY Status;
 ```sql
 SELECT o.Id, o.CarId, c.Status AS CarStatus, o.BuyerId, o.CreatedAt
 FROM Orders o JOIN Cars c ON c.Id = o.CarId
-WHERE o.Status = 'Pending';
+WHERE o.Status = 'Pending' AND c.Status <> 'Published';
 ```
 
-通过条件：第二条查询没有返回任何行。如果有，先把这些车辆恢复为 `Published`，让订单作为未关闭的对话保留，处理完成并重新运行查询确认之后，再继续发布。直接修改数据库不会清理公开车辆列表的缓存，列表要等缓存过期后才会显示这些车辆。
+第二条查询只找车辆不是 `Published` 的 `Pending` 订单。通过条件：它没有返回任何行。如果有，先把这些车辆的状态从 `Sold` 恢复为 `Published`，让订单作为未关闭的对话保留；修改时带上保护条件，只改状态是 `Sold` 并且仍有 `Pending` 订单的那辆车。处理完成后重新运行第二条查询，确认没有行，再继续发布。直接修改数据库不会清理公开车辆列表的缓存，列表要等缓存过期后才会显示这些车辆。
 
 #### 10.7 通过发布 PR 部署
 
