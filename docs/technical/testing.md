@@ -16,7 +16,10 @@ repository tests cover the published-list sort options, their cache keys and the
 rejection of values outside the allowed list. The EF Core InMemory provider does
 not enforce unique indexes, so the filtered unique index that allows one open
 conversation per buyer and car is verified by an integration test that writes to
-SQL Server directly. `ApiIntegrationTestFactory` uses Testcontainers to start a temporary SQL
+SQL Server directly. Integration journeys also check that withdrawing or taking
+down a listing changes the car and its open conversations together, that the
+longest title and reason fit the notification column, and that the owner
+receives the conversation that completed a sale. `ApiIntegrationTestFactory` uses Testcontainers to start a temporary SQL
 Server and `WebApplicationFactory` to host the API in Testing. Docker must be
 available for the integration tests. The factory replaces email, storage, cache,
 Google-token validation and background jobs with test doubles; it does not test
@@ -37,7 +40,8 @@ npm run test:coverage
 Testing Library cover the suites under `src/test/`: shared components, the
 formatting helpers in `lib/` and selected pages such as sign-in, the seller
 profile, the conversation page and the Messages inbox, the chat window and the
-Messages menu. This is not a claim of complete application coverage. Existing files under `coverage/` are
+Messages menu, the owner's listing actions, the edit page, saved cars and the
+Admin review and car pages. This is not a claim of complete application coverage. Existing files under `coverage/` are
 saved report output, not proof of a fresh passing test run.
 
 For opt-in production bundle analysis:
@@ -52,7 +56,7 @@ Vitals or as proof of a field-monitoring pipeline.
 
 ## End-to-end
 
-The suite runs eight Chromium journeys:
+The suite runs these Chromium journeys:
 
 1. registration;
 2. seller listing submission;
@@ -61,7 +65,8 @@ The suite runs eight Chromium journeys:
 5. a seller opening a conversation from the inbox and confirming the sale;
 6. a seller replying from the Messages menu and chat window, then expanding and
    minimising it;
-7. a buyer closing a conversation;
+7. a buyer closing a conversation, then the seller withdrawing the listing,
+   which closes the buyer's new conversation;
 8. a buyer reviewing the seller of a completed sale.
 
 It creates its own buyer/seller users and listings through UI/API helpers;
@@ -110,8 +115,8 @@ containers for each run.
 
 The login endpoint allows 20 requests per minute per IP address and a whole run
 finishes within a minute, so every login in the suite shares that allowance. The
-Admin token is obtained once in `test.beforeAll`, and the suite currently makes
-18 logins; a new journey should reuse tokens rather than log in again. The
+Admin token is obtained once in `test.beforeAll`, and the suite is close to the
+limit; a new scenario should reuse tokens or extend an existing journey. The
 header's Messages icon also has the accessible name "Messages", so locators for
 the message field of the contact dialog are scoped to the dialog.
 

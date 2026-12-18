@@ -17,4 +17,7 @@ public class CarResponse
     public DateTime UpdatedAt { get; set; }
 
     public string? CoverImageUrl { get; set; } // ← 新增这一行
+
+    // 只在车主读取自己已售出的车时返回：成交的那个对话的 Id。在别处售出的车没有成交对话
+    public int? SaleConversationId { get; set; }
 }

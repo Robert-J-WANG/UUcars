@@ -99,6 +99,8 @@ try
     builder.Services.AddScoped<ICarRepository, EfCarRepository>();
     builder.Services.AddScoped<ICarImageRepository, EfCarImageRepository>();
     builder.Services.AddScoped<CarService>();
+    // 车辆不再出售时关闭对话的规则，卖家和 Admin 共用
+    builder.Services.AddScoped<ListingConversationCloser>();
 
     // 收藏模块
     builder.Services.AddScoped<IFavoriteRepository, EfFavoriteRepository>();

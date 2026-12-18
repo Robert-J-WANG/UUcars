@@ -380,7 +380,7 @@ test.describe("核心用户流程", () => {
   // ── 测试7：买家关闭对话 ──────────────────────────────────────
   // 车辆和对话的准备全部走 API；买家关闭对话是真正要验证的行为，走 UI；
   // 卖家那一侧和车辆的状态用 API 确认：对话变成只读，车辆不受影响
-  test("测试7：买家关闭对话", async ({ page, request }) => {
+  test("测试7：买家关闭对话，卖家撤回车辆", async ({ page, request }) => {
     const uid = Date.now().toString().slice(-6);
 
     const sellerEmail = `test-seller6-${uid}@example.com`;
@@ -451,6 +451,37 @@ test.describe("核心用户流程", () => {
     await expect(
       page.getByRole("button", { name: "Contact seller" }),
     ).toBeVisible({ timeout: 10000 });
+
+    // 卖家撤回车辆时，未结束的对话随之关闭：买家再发起一个对话，然后卖家在页面上撤回。
+    // 放在这个测试里复用已经准备好的卖家和买家，避免增加登录次数（登录接口限流）
+    const { id: secondOrderId } = await startConversation(
+      request,
+      buyerToken,
+      carId,
+      "I am back. Is it still for sale?",
+    );
+
+    // 换成卖家登录：清掉买家的 Cookie 和本地保存的登录状态
+    await page.context().clearCookies();
+    await page.evaluate(() => localStorage.clear());
+    await loginPage.loginAndWait(sellerEmail, "Test@123456");
+
+    await page.goto("/profile/listings");
+    const card = page.getByTestId(`listing-card-${carId}`);
+    await card.getByRole("button", { name: "Withdraw" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Withdraw listing" })
+      .click();
+    await expect(page.getByText("Listing withdrawn.")).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(card.getByText("Draft", { exact: true })).toBeVisible();
+
+    const closedRes = await request.get(`${API}/orders/${secondOrderId}`, {
+      headers: { Authorization: `Bearer ${buyerToken}` },
+    });
+    expect((await closedRes.json()).data.status).toBe("Cancelled");
   });
 
   // ── 测试8：买家评价卖家 ──────────────────────────────────────

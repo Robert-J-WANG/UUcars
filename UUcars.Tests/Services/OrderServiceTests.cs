@@ -626,6 +626,30 @@ public class OrderServiceTests
     }
 
     [Fact]
+    public async Task GetByIdAsync_ShouldShowCurrentCarPriceOnlyWhileConversationIsOpen()
+    {
+        // Arrange：两个对话开始时车价是 26000，之后卖家把车价改为 24000
+        var context = CreateDbContext();
+        var carRepo = await ArrangeAsync(
+            context,
+            [NewUser(2, "buyer"), NewUser(3, "other"), NewUser(10, "seller")],
+            [NewCar(1, 10, CarStatus.Published, price: 24000)],
+            [
+                NewOrder(1, 1, 2, 10, OrderStatus.Pending, 26000),
+                NewOrder(2, 1, 3, 10, OrderStatus.Cancelled, 26000)
+            ]);
+        var service = CreateService(context, carRepo);
+
+        // Act
+        var open = await service.GetByIdAsync(1, 2);
+        var closed = await service.GetByIdAsync(2, 3);
+
+        // Assert
+        Assert.Equal(24000, open.Price);
+        Assert.Equal(26000, closed.Price);
+    }
+
+    [Fact]
     public async Task GetMyConversationsAsync_ShouldFilterByRoleAndSortByLatestMessage()
     {
         // Arrange：用户 2 既是买家又是卖家

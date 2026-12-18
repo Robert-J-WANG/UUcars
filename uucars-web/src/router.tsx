@@ -33,6 +33,7 @@ import Layout from "./components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
 import {
+  AdminCarsPage,
   AdminDashboardPage,
   AdminPage,
   AdminPendingPage,
@@ -158,6 +159,10 @@ export const router = createBrowserRouter([
               {
                 path: "pending",
                 element: withRouteBoundary(<AdminPendingPage />),
+              },
+              {
+                path: "cars",
+                element: withRouteBoundary(<AdminCarsPage />),
               },
             ],
           },

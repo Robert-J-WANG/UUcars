@@ -23,14 +23,16 @@ public class AdminCarService
     private readonly IAuditLogService _auditLogService; // ✅ 新增
     private readonly CurrentUserService _currentUserService; // ✅ 新增
     private readonly INotificationService _notificationService;
+    private readonly ListingConversationCloser _conversationCloser;
 
     // 构造函数加入 AppDbContext
     private readonly AppDbContext _context; // ✅ 新增：仅用于审计日志查询
 
     public AdminCarService(ICacheService cache, ICarRepository carRepository, ILogger<AdminCarService> logger,
         IAuditLogService auditLogService, CurrentUserService currentUserService, AppDbContext context,
-        INotificationService notificationService)
+        INotificationService notificationService, ListingConversationCloser conversationCloser)
     {
+        _conversationCloser = conversationCloser;
         _cache = cache;
         _carRepository = carRepository;
         _logger = logger;
@@ -102,8 +104,11 @@ public class AdminCarService
 
     public async Task<CarResponse> RejectAsync(
         int carId,
+        string reason,
         CancellationToken cancellationToken = default)
     {
+        reason = reason.Trim();
+
         var car = await _carRepository.GetByIdAsync(carId, cancellationToken);
 
         if (car == null)
@@ -128,7 +133,7 @@ public class AdminCarService
             await _notificationService.SendNotificationAsync(
                 car.SellerId,
                 NotificationTypes.CarRejected,
-                $"Your car listing \"{car.Title}\" was not approved. Please review and resubmit.",
+                $"Your car listing \"{car.Title}\" was not approved: {reason}",
                 car.Id,
                 cancellationToken);
 
@@ -137,7 +142,8 @@ public class AdminCarService
             if (adminId.HasValue)
                 await _auditLogService.LogAsync(
                     adminId.Value, AuditActions.CarRejected, "Car", carId,
-                    cancellationToken: cancellationToken);
+                    $"Reason: {reason}",
+                    cancellationToken);
 
             _logger.LogInformation("Car {CarId} rejected by admin, returned to Draft", carId);
 
@@ -177,6 +183,71 @@ public class AdminCarService
             }, TimeSpan.FromSeconds(30), cancellationToken);
     }
 
+    // 下架：Published → Draft，必须给出原因。卖家修改后可以重新提交审核
+    public async Task<CarResponse> TakeDownAsync(
+        int carId,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        reason = reason.Trim();
+
+        var car = await _carRepository.GetByIdAsync(carId, cancellationToken);
+
+        if (car == null)
+            throw new CarNotFoundException(carId);
+
+        if (car.Status != CarStatus.Published)
+            throw new CarStatusException(car.Id, car.Status, CarStatus.Published);
+
+        car.Status = CarStatus.Draft;
+        car.UpdatedAt = DateTime.UtcNow;
+
+        // 车辆和对话在同一次保存里写入
+        var closedConversations = await _conversationCloser.CloseAsync(car.Id, cancellationToken);
+        var updated = await SaveCarAsync(car, cancellationToken);
+
+        await _cache.RemoveByPrefixAsync(CacheKeys.PublishedCarsPrefix, cancellationToken);
+
+        // 卖家收到原因；买家只需要知道对话关闭了，不告诉他们下架原因
+        await _notificationService.SendNotificationAsync(
+            car.SellerId,
+            NotificationTypes.ListingTakenDown,
+            $"Your car listing \"{car.Title}\" was taken down: {reason}",
+            car.Id,
+            cancellationToken);
+        await _conversationCloser.NotifyBuyersAsync(
+            closedConversations,
+            NotificationTypes.ConversationClosed,
+            $"\"{car.Title}\" is no longer available. The conversation is closed.",
+            cancellationToken);
+
+        var adminId = _currentUserService.GetCurrentUserId();
+        if (adminId.HasValue)
+            await _auditLogService.LogAsync(
+                adminId.Value, AuditActions.CarTakenDown, "Car", carId,
+                $"Reason: {reason}",
+                cancellationToken);
+
+        _logger.LogInformation(
+            "Car {CarId} taken down by admin; {ClosedCount} conversations closed",
+            carId, closedConversations.Count);
+
+        return CarService.MapToResponse(updated);
+    }
+
+    // Admin 按状态查看车辆。不缓存：Admin 要看到当前的数据
+    public async Task<PagedResponse<CarResponse>> GetCarsByStatusAsync(
+        CarStatus status,
+        CarQueryRequest query,
+        CancellationToken cancellationToken = default)
+    {
+        var (cars, totalCount) = await _carRepository.GetPagedAsync(status, query, cancellationToken);
+        var items = cars.Select(CarService.MapToResponse).ToList();
+
+        // 仓储把每页数量限制在 50 以内，响应里报告同一个值
+        return PagedResponse<CarResponse>.Create(items, totalCount, query.Page, Math.Min(50, query.PageSize));
+    }
+
     public async Task AdminDeleteAsync(
         int carId,
         CancellationToken cancellationToken = default)
@@ -195,7 +266,8 @@ public class AdminCarService
         car.Status = CarStatus.Deleted;
         car.UpdatedAt = DateTime.UtcNow;
 
-        await _carRepository.UpdateAsync(car, cancellationToken);
+        var closedConversations = await _conversationCloser.CloseAsync(car.Id, cancellationToken);
+        await SaveCarAsync(car, cancellationToken);
 
         // ✅ 根据删除前的状态，清对应的缓存
         if (previousStatus == CarStatus.Published)
@@ -203,6 +275,12 @@ public class AdminCarService
 
         if (previousStatus == CarStatus.PendingReview)
             await _cache.RemoveByPrefixAsync(CacheKeys.PendingCarsPrefix, cancellationToken);
+
+        await _conversationCloser.NotifyBuyersAsync(
+            closedConversations,
+            NotificationTypes.ConversationClosed,
+            $"\"{car.Title}\" is no longer available. The conversation is closed.",
+            cancellationToken);
 
         // ✅ 写审计日志
         var adminId = _currentUserService.GetCurrentUserId();
@@ -217,6 +295,20 @@ public class AdminCarService
             carId, previousStatus);
     }
 
+
+    // 保存车辆；读取之后这一行被别的操作改过时返回 409
+    private async Task<Car> SaveCarAsync(Car car, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _carRepository.UpdateAsync(car, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _logger.LogWarning("Concurrency conflict when saving car {CarId}", car.Id);
+            throw new ConcurrencyException();
+        }
+    }
 
     // 在 AdminDeleteAsync 之后加入这个新方法
     public async Task<PagedResponse<AuditLogResponse>> GetAuditLogsAsync(

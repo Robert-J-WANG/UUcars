@@ -1,12 +1,13 @@
 // src/pages/AdminPage.tsx
 import { NavLink, Outlet } from "react-router-dom";
-import { Activity, ClipboardList, LayoutDashboard } from "lucide-react";
+import { Activity, Car, ClipboardList, LayoutDashboard } from "lucide-react";
 
 const hangfireUrl = `${import.meta.env.VITE_API_BASE_URL}/admin/hangfire`;
 
 const tabs = [
   { to: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/admin/pending", label: "Pending Review", icon: ClipboardList },
+  { to: "/admin/cars", label: "All Cars", icon: Car },
 ];
 
 export default function AdminPage() {

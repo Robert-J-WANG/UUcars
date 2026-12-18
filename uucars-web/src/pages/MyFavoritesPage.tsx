@@ -6,9 +6,11 @@ import { Button } from "@/components/ui/button";
 import CarCard from "@/components/CarCard";
 import CarCardSkeleton from "@/components/CarCardSkeleton";
 import CarGrid from "@/components/CarGrid";
+import ContactSellerButton from "@/components/ContactSellerButton";
 import EmptyState from "@/components/EmptyState";
 import Pagination from "@/components/Pagination";
 import StatusBadge from "@/components/StatusBadge";
+import { useAuthStore } from "@/stores/authStore";
 import { Heart } from "lucide-react";
 
 const PAGE_SIZE = 10;
@@ -16,6 +18,7 @@ const PAGE_SIZE = 10;
 export default function MyFavoritesPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const user = useAuthStore((state) => state.user);
   const [searchParams] = useSearchParams();
   const page = Number(searchParams.get("page") ?? "1");
 
@@ -70,25 +73,39 @@ export default function MyFavoritesPage() {
                 key={item.carId}
                 car={item.car}
                 imageLoading="lazy"
-                // 收藏的车可能已经售出：不在售时显示状态标签，
-                // 并且不链接到详情页（非车主看不到不在售的车）
+                // 收藏的车可能已经售出或下架：不在售时显示标签，
+                // 并且不链接到详情页（非车主看不到不在售的车）。
+                // 撤回、下架、删除对收藏的人来说没有区别，统一显示 Unavailable
                 linkToDetail={item.car.status === "Published"}
                 badge={
-                  item.car.status !== "Published" && (
-                    <StatusBadge status={item.car.status} />
+                  item.car.status === "Sold" ? (
+                    <StatusBadge status="Sold" />
+                  ) : (
+                    item.car.status !== "Published" && (
+                      <StatusBadge status="Deleted" label="Unavailable" />
+                    )
                   )
                 }
                 actions={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="w-full gap-1.5 text-danger hover:bg-danger-light hover:text-danger"
-                    onClick={() => removeMutation.mutate(item.carId)}
-                    disabled={removeMutation.isPending}
-                  >
-                    <Heart className="h-3.5 w-3.5" aria-hidden="true" />
-                    Remove from saved
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 gap-1.5 px-2"
+                      aria-label="Remove from saved"
+                      onClick={() => removeMutation.mutate(item.carId)}
+                      disabled={removeMutation.isPending}
+                    >
+                      <Heart className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                      Remove
+                    </Button>
+                    {/* 在售、且不是自己的车才能联系卖家；Admin 不参与交易 */}
+                    {item.car.status === "Published" &&
+                      user?.role !== "Admin" &&
+                      user?.id !== item.car.sellerId && (
+                        <ContactSellerButton car={item.car} inCard />
+                      )}
+                  </div>
                 }
               />
             ),

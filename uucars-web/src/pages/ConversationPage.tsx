@@ -90,6 +90,8 @@ export default function ConversationPage() {
       queryClient.invalidateQueries({ queryKey: ["my-purchases"] });
       queryClient.invalidateQueries({ queryKey: ["my-listings"] });
       queryClient.invalidateQueries({ queryKey: ["cars"] });
+      // 车辆详情页缓存的状态也过期了
+      queryClient.invalidateQueries({ queryKey: ["car"] });
       queryClient.invalidateQueries({ queryKey: ["open-conversation"] });
     },
     onError: (error) => {

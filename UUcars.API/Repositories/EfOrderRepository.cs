@@ -228,6 +228,7 @@ public class EfOrderRepository : IOrderRepository
                     Title = o.Car.Title,
                     Brand = o.Car.Brand,
                     Year = o.Car.Year,
+                    Price = o.Car.Price, // 未结束的对话显示它
                     // 车辆状态：前端据此判断能否打开车辆详情页
                     Status = o.Car.Status,
                     Images = o.Car.Images

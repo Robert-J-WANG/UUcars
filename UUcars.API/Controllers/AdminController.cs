@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using UUcars.API.DTOs;
 using UUcars.API.DTOs.Requests;
 using UUcars.API.DTOs.Responses;
+using UUcars.API.Entities.Enums;
 using UUcars.API.Services;
 
 namespace UUcars.API.Controllers;
@@ -31,10 +32,32 @@ public class AdminController : ControllerBase
 
     // POST /admin/cars/{id}/reject
     [HttpPost("cars/{id:int}/reject")]
-    public async Task<IActionResult> RejectCar(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> RejectCar(int id, [FromBody] AdminReasonRequest request,
+        CancellationToken cancellationToken)
     {
-        var car = await _adminCarService.RejectAsync(id, cancellationToken);
+        var car = await _adminCarService.RejectAsync(id, request.Reason, cancellationToken);
         return Ok(ApiResponse<CarResponse>.Ok(car, "Car rejected and returned to seller for revision."));
+    }
+
+    // POST /admin/cars/{id}/take-down
+    [HttpPost("cars/{id:int}/take-down")]
+    public async Task<IActionResult> TakeDownCar(int id, [FromBody] AdminReasonRequest request,
+        CancellationToken cancellationToken)
+    {
+        var car = await _adminCarService.TakeDownAsync(id, request.Reason, cancellationToken);
+        return Ok(ApiResponse<CarResponse>.Ok(car, "Car taken down and returned to seller."));
+    }
+
+    // GET /admin/cars?status=Published
+    [HttpGet("cars")]
+    public async Task<IActionResult> GetCars(
+        [FromQuery] CarStatus? status,
+        [FromQuery] CarQueryRequest query,
+        CancellationToken cancellationToken)
+    {
+        var result = await _adminCarService.GetCarsByStatusAsync(
+            status ?? CarStatus.Published, query, cancellationToken);
+        return Ok(ApiResponse<PagedResponse<CarResponse>>.Ok(result));
     }
 
     // GET /admin/cars/pending

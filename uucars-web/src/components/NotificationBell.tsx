@@ -19,13 +19,16 @@ function getNotificationUrl(notification: Notification): string {
   switch (notification.type) {
     case "CarApproved":
       return `/cars/${notification.relatedId}`;
+    // 被拒绝或被下架的车回到草稿，卖家去编辑页按原因修改
     case "CarRejected":
+    case "ListingTakenDown":
       return `/cars/${notification.relatedId}/edit`;
     // 对话相关的通知：relatedId 是对话（订单）的 Id，直接进入这个对话页。
-    // 卖家收到新消息、买家关闭了对话；买家收到对话被关闭、卖家确认把车卖给你
+    // 卖家收到新消息、买家关闭了对话；买家收到对话被关闭、车辆被撤回、卖家确认把车卖给你
     case "NewOrder":
     case "OrderCancelled":
     case "ConversationClosed":
+    case "ListingWithdrawn":
     case "SaleConfirmed":
       return `/messages/${notification.relatedId}`;
     default:
