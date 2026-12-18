@@ -19,6 +19,16 @@ const monthYearFormatter = new Intl.DateTimeFormat("en-NZ", {
   month: "long",
   year: "numeric",
 });
+const dateTimeFormatter = new Intl.DateTimeFormat("en-NZ", {
+  day: "numeric",
+  month: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
+const shortDateFormatter = new Intl.DateTimeFormat("en-NZ", {
+  day: "numeric",
+  month: "short",
+});
 const relativeFormatter = new Intl.RelativeTimeFormat("en-NZ", {
   numeric: "auto", // 1 天前显示 "yesterday" 而不是 "1 day ago"
 });
@@ -45,6 +55,26 @@ export function formatMileage(km: number): string {
 // "2026-12-12T00:30:00Z" → "12 Dec 2026"
 export function formatDate(isoDate: string): string {
   return dateFormatter.format(parseApiDate(isoDate));
+}
+
+// "2026-12-12T00:30:00Z" → "12 Dec, 1:30 pm"（对话里每条消息的发送时间，按浏览器所在时区显示）
+export function formatDateTime(isoDate: string): string {
+  return dateTimeFormatter.format(parseApiDate(isoDate));
+}
+
+// 消息列表里的短时间：刚刚 → "now"，5 分钟前 → "5 min"，2 小时前 → "2 h"，3 天前 → "3 d"，
+// 一周以上显示日期 "12 Dec"。now 参数只为测试传入固定时间，页面里不需要传
+export function formatShortRelativeTime(isoDate: string, now = Date.now()): string {
+  const sent = parseApiDate(isoDate);
+  const minutes = Math.floor((now - sent.getTime()) / 60_000);
+  // 小于 1 分钟，或者电脑时钟比服务器稍慢导致时间为负
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days} d`;
+  return shortDateFormatter.format(sent);
 }
 
 // "2026-08-01T00:00:00Z" → "August 2026"（卖家主页的 Member since）

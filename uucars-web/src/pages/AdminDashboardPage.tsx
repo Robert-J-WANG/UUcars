@@ -117,12 +117,14 @@ function AdminDashboardPage() {
           icon: Users,
         },
         {
-          title: "Orders this month",
+          // 后端字段沿用 monthlyOrders：订单表承担对话，这里是本月成交（Completed）的订单数
+          title: "Sales this month",
           value: formatNumber(stats.monthlyOrders),
           icon: ShoppingCart,
         },
         {
-          title: "Revenue this month",
+          // 后端字段沿用 monthlyRevenue：平台不经手交易款项，这里是本月已成交车辆的挂牌价合计
+          title: "Sales value this month",
           value: formatCurrency(stats.monthlyRevenue),
           icon: DollarSign,
         },
@@ -283,9 +285,9 @@ function AdminDashboardPage() {
             {/* 趋势折线图：每日成交额 */}
             <Card>
               <CardHeader>
-                <CardTitle>Daily revenue</CardTitle>
+                <CardTitle>Daily sales value</CardTitle>
                 <CardDescription>
-                  Completed order revenue during the last 30 days
+                  Listed price of cars sold during the last 30 days
                 </CardDescription>
               </CardHeader>
 
@@ -293,7 +295,7 @@ function AdminDashboardPage() {
                 <div
                   className="h-72 w-full"
                   role="img"
-                  aria-label="Daily revenue during the last 30 days"
+                  aria-label="Daily sales value during the last 30 days"
                 >
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart
@@ -330,7 +332,7 @@ function AdminDashboardPage() {
                         }
                         formatter={(value) => [
                           formatCurrency(Number(value)),
-                          "Revenue",
+                          "Sales value",
                         ]}
                         contentStyle={{
                           backgroundColor: "var(--color-surface)",

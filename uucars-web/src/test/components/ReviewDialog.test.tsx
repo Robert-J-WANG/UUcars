@@ -17,6 +17,7 @@ const mockOrder: Order = {
   carId: 7,
   carTitle: "2015 Kia Cerato",
   carCoverImageUrl: null,
+  carStatus: "Sold",
   buyerId: 2,
   buyerUsername: "buyer1",
   sellerId: 10,
@@ -26,6 +27,10 @@ const mockOrder: Order = {
   createdAt: "2026-12-12T00:30:00Z",
   updatedAt: "2026-12-12T00:30:00Z",
   hasReview: false,
+  lastMessage: null,
+  lastMessageAt: null,
+  lastMessageSenderId: null,
+  unreadCount: 0,
 };
 
 const renderDialog = (onClose = vi.fn()) => {

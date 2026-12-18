@@ -7,7 +7,10 @@ public class AdminStatsResponse
     public int PendingCars { get; set; }
     public int PublishedCars { get; set; }
     public int TotalUsers { get; set; }
+    // 本月成交（Completed）的订单数；字段名沿用 MonthlyOrders
     public int MonthlyOrders { get; set; }
+
+    // 本月成交的车辆在成交时的挂牌价合计（平台不经手交易款项）
     public decimal MonthlyRevenue { get; set; }
 
     // 趋势数据 （折线图用）

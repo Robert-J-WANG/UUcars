@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { useAuthStore } from "@/stores/authStore";
 import { ListFilter, Heart, ShoppingBag, TrendingUp } from "lucide-react";
 
+// My Purchases 和 My Sales 是已完成交易的记录；对话在顶栏的 Messages 里，不在个人中心
 const tabs = [
   { to: "/profile/listings", label: "My Listings", icon: ListFilter },
   { to: "/profile/favorites", label: "Saved Cars", icon: Heart },

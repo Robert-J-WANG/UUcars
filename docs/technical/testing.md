@@ -13,7 +13,10 @@ dotnet test
 The test project contains xUnit service and repository tests, some of which use
 the EF Core InMemory provider, and SQL Server-backed integration tests. The
 repository tests cover the published-list sort options, their cache keys and the
-rejection of values outside the allowed list. `ApiIntegrationTestFactory` uses Testcontainers to start a temporary SQL
+rejection of values outside the allowed list. The EF Core InMemory provider does
+not enforce unique indexes, so the filtered unique index that allows one open
+conversation per buyer and car is verified by an integration test that writes to
+SQL Server directly. `ApiIntegrationTestFactory` uses Testcontainers to start a temporary SQL
 Server and `WebApplicationFactory` to host the API in Testing. Docker must be
 available for the integration tests. The factory replaces email, storage, cache,
 Google-token validation and background jobs with test doubles; it does not test
@@ -32,8 +35,9 @@ npm run test:coverage
 
 `build` runs TypeScript checking and a Vite production build. Vitest and React
 Testing Library cover the suites under `src/test/`: shared components, the
-formatting helpers in `lib/` and selected pages such as sign-in and the seller
-profile. This is not a claim of complete application coverage. Existing files under `coverage/` are
+formatting helpers in `lib/` and selected pages such as sign-in, the seller
+profile, the conversation page and the Messages inbox, the chat window and the
+Messages menu. This is not a claim of complete application coverage. Existing files under `coverage/` are
 saved report output, not proof of a fresh passing test run.
 
 For opt-in production bundle analysis:
@@ -48,9 +52,21 @@ Vitals or as proof of a field-monitoring pipeline.
 
 ## End-to-end
 
-The suite runs five Chromium journeys: registration, seller listing submission,
-Admin approval, buyer ordering and seller order viewing. It creates its own
-buyer/seller users and listings through UI/API helpers. Migrations provide the
+The suite runs eight Chromium journeys:
+
+1. registration;
+2. seller listing submission;
+3. Admin approval;
+4. a buyer contacting a seller, with the conversation opening in the chat window;
+5. a seller opening a conversation from the inbox and confirming the sale;
+6. a seller replying from the Messages menu and chat window, then expanding and
+   minimising it;
+7. a buyer closing a conversation;
+8. a buyer reviewing the seller of a completed sale.
+
+It creates its own buyer/seller users and listings through UI/API helpers;
+`createPublishedCar` and `startConversation` in `e2e/helpers/api.ts` prepare a
+published listing and a conversation through the API. Migrations provide the
 test Admin account expected by `e2e/flows.spec.ts`.
 
 Prepare these prerequisites:
@@ -91,6 +107,13 @@ An existing test database retains data between local runs; repeat runs can also
 reach the API's registration rate limit. Use a dedicated disposable test
 environment and check failures before retrying. CI creates fresh service
 containers for each run.
+
+The login endpoint allows 20 requests per minute per IP address and a whole run
+finishes within a minute, so every login in the suite shares that allowance. The
+Admin token is obtained once in `test.beforeAll`, and the suite currently makes
+18 logins; a new journey should reuse tokens rather than log in again. The
+header's Messages icon also has the accessible name "Messages", so locators for
+the message field of the contact dialog are scoped to the dialog.
 
 Playwright writes an HTML report and failure screenshots. The configuration's
 `on-first-retry` trace mode produces no retry trace while `retries` is zero; do

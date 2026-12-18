@@ -26,7 +26,7 @@ API image to GHCR, deploys it to Azure Container Apps by immutable digest, uploa
 the pre-built frontend to Azure Static Web Apps and performs public read-only
 smoke checks. The checks validate the public car-list response, frontend HTML
 entry and frontend `release.json` commit. They do not perform sign-in, image
-upload, purchases or a full browser acceptance suite in production.
+upload, messaging, sales or a full browser acceptance suite in production.
 
 The frontend build reads the tracked `uucars-web/.env.production`, containing
 only a public API URL and public Google client ID. These are browser-visible

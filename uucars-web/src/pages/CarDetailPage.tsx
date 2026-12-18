@@ -6,18 +6,12 @@ import { useAuthStore } from "@/stores/authStore";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useEffect, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import ContactSellerDialog from "@/components/ContactSellerDialog";
 import ImageGallery from "@/components/ImageGallery";
 import LoadingState from "@/components/LoadingState";
 import StatusBadge from "@/components/StatusBadge";
 import SellerRating from "@/components/SellerRating";
+import { useOpenConversation } from "@/hooks/useOpenConversation";
 import { formatMileage, formatPrice } from "@/lib/format";
 import SimilarCars from "@/components/SimilarCars";
 import { ArrowLeft, ChevronRight } from "lucide-react";
@@ -30,6 +24,7 @@ export default function CarDetailPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const openConversation = useOpenConversation();
 
   // 本地收藏状态：控制按钮显示什么、点击时立即切换成什么
   const [isFavorited, setIsFavorited] = useState(false);
@@ -54,6 +49,23 @@ export default function CarDetailPage() {
     queryKey: ["favorite", carId],
     queryFn: () => favoritesApi.check(carId),
     enabled: !isNaN(carId) && isAuthenticated(),
+  });
+
+  // 当前用户在这辆车上是否已有未关闭的对话：有的话，Contact seller 换成 View conversation，
+  // 避免再发起一个对话被后端拒绝。车辆详情接口是公开接口，只返回车辆本身的信息，不包含当前用户自己的对话，所以单独查询。
+  // 只有买家（已登录、不是车主、不是 Admin）面对在售车辆时才需要查
+  const canAskForConversation =
+    !isNaN(carId) &&
+    isAuthenticated() &&
+    user?.role !== "Admin" &&
+    !!car &&
+    user?.id !== car.sellerId &&
+    car.status === "Published";
+  const { data: openConversationId, isLoading: isCheckingConversation } = useQuery({
+    // key 里带用户 Id：结果是当前用户自己的对话，不能被换账号后的用户复用
+    queryKey: ["open-conversation", user?.id, carId],
+    queryFn: () => ordersApi.getOpenConversationId(carId),
+    enabled: canAskForConversation,
   });
 
   // 服务器的值到达之后，才知道真实的收藏状态，这时候才同步进本地 state
@@ -126,7 +138,6 @@ export default function CarDetailPage() {
     onSettled: () => invalidateFavoriteQueries(),
   });
 
-  /* ── 下单 mutation ── */
   /* ── 提交审核 mutation（卖家本人，草稿状态） ── */
   const submitMutation = useMutation({
     mutationFn: () => carsApi.submit(carId),
@@ -139,21 +150,6 @@ export default function CarDetailPage() {
     onError: (error) => toast.error(error.message),
   });
 
-  const orderMutation = useMutation({
-    mutationFn: () => ordersApi.create({ carId }),
-    onSuccess: () => {
-      setDialogOpen(false);
-      toast.success("Order placed successfully!");
-      queryClient.invalidateQueries({ queryKey: ["car", carId] });
-      queryClient.invalidateQueries({ queryKey: ["cars"] });
-      navigate("/profile/purchases");
-    },
-    onError: (error) => {
-      setDialogOpen(false);
-      toast.error(error.message);
-    },
-  });
-
   // 等待会话恢复时车辆请求还没有发出（isLoading 为 false），
   // 需要单独判断 isInitializing，否则会误显示 "Car not found"。
   if (isInitializing || isLoading) return <LoadingState />;
@@ -162,13 +158,14 @@ export default function CarDetailPage() {
   /* ── 权限判断 ── */
   const isAdmin = user?.role === "Admin";
   const isOwner = user?.id === car?.sellerId;
-  const canBuy =
+  // 买家可以对在售车辆联系卖家（发起对话）；车主和 Admin 不能
+  const canContactSeller =
     isAuthenticated() && !isAdmin && !isOwner && car?.status === "Published";
   // 审核状态只对卖家本人和 Admin 有意义；
   // 买家能打开的车辆都已发布，显示 "Published" 只会增加干扰。
   const canSeeStatus = isOwner || isAdmin;
   const canEditDraft = isOwner && car.status === "Draft";
-  const hasActions = !isAuthenticated() || canEditDraft || canBuy;
+  const hasActions = !isAuthenticated() || canEditDraft || canContactSeller;
 
   // 品牌和型号是卖家自己输入的，可能是小写（如 "nissan"）。
   // capitalize 只在显示时把每个单词的首字母变成大写，不改数据；
@@ -358,7 +355,7 @@ export default function CarDetailPage() {
                     </>
                   )}
 
-                  {canBuy && (
+                  {canContactSeller && (
                     <div className="flex flex-col gap-6">
                       <Button
                         variant="outline"
@@ -379,9 +376,15 @@ export default function CarDetailPage() {
                       <Button
                         variant="accent"
                         className="w-full"
-                        onClick={() => setDialogOpen(true)}
+                        // 查询结果到达之前先禁用，避免已有对话的买家又打开发送对话框
+                        disabled={isCheckingConversation}
+                        onClick={() =>
+                          openConversationId != null
+                            ? openConversation(openConversationId)
+                            : setDialogOpen(true)
+                        }
                       >
-                        Buy Now
+                        {openConversationId != null ? "View conversation" : "Contact seller"}
                       </Button>
                     </div>
                   )}
@@ -395,40 +398,10 @@ export default function CarDetailPage() {
       {/* 同品牌推荐：只推荐在售车辆，当前这辆不重复出现 */}
       <SimilarCars brand={car.brand} excludeCarId={car.id} />
 
-      {/* ── 下单确认弹窗 ── */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Confirm Purchase</DialogTitle>
-            <DialogDescription>
-              You are about to purchase{" "}
-              <span className="font-semibold">{car.title}</span> for{" "}
-              <span
-                className="font-semibold text-accent"
-              >
-                {formatPrice(car.price)}
-              </span>
-              . This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDialogOpen(false)}
-              disabled={orderMutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="accent"
-              onClick={() => orderMutation.mutate()}
-              disabled={orderMutation.isPending}
-            >
-              {orderMutation.isPending ? "Processing..." : "Confirm Purchase"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* ── 联系卖家（发起对话）：打开时渲染、关闭时卸载 ── */}
+      {dialogOpen && (
+        <ContactSellerDialog car={car} onClose={() => setDialogOpen(false)} />
+      )}
     </div>
   );
 }

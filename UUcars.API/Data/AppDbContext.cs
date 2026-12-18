@@ -22,6 +22,9 @@ public class AppDbContext : DbContext
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Notification> Notifications => Set<Notification>();
 
+    // 对话里的消息
+    public DbSet<Message> Messages => Set<Message>();
+
     // 新增
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
