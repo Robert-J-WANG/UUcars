@@ -42,9 +42,13 @@ public class EfAdminStatsRepository : IAdminStatsRepository
         DateTime startOfMonth,
         CancellationToken cancellationToken = default)
     {
+        // 本月成交的订单数：已完成（Completed）的订单就是一笔成交，
+        // 时间取卖家确认成交的时刻（UpdatedAt），过滤条件和 GetMonthlyRevenueAsync 一致。
+        // 订单同时承担对话，Pending 和已关闭的对话不是成交，不计入
         return _context.Orders
-            .CountAsync(o => o.CreatedAt >= startOfMonth &&
-                             o.CreatedAt < startOfMonth.AddMonths(1), cancellationToken);
+            .CountAsync(o => o.Status == OrderStatus.Completed &&
+                             o.UpdatedAt >= startOfMonth &&
+                             o.UpdatedAt < startOfMonth.AddMonths(1), cancellationToken);
     }
 
     public async Task<decimal> GetMonthlyRevenueAsync(

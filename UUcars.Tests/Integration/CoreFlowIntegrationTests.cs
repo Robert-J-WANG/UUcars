@@ -737,8 +737,7 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
         var soldCar = marketCars.Single(car => car.Status == CarStatus.Sold);
 
         db.Orders.AddRange(
-            // 本月第一刻创建：计入 monthlyOrders。
-            // 本月完成：计入 monthlyRevenue。
+            // 本月完成：计入 monthlyOrders（成交数）和 monthlyRevenue。
             new Order
             {
                 CarId = soldCar.Id,
@@ -750,8 +749,8 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
                 UpdatedAt = nowUtc
             },
 
-            // Pending 订单计入 monthlyOrders，
-            // 但不计入 monthlyRevenue。
+            // Pending 的对话还不是成交：
+            // 既不计入 monthlyOrders，也不计入 monthlyRevenue。
             new Order
             {
                 CarId = soldCar.Id,
@@ -763,8 +762,8 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
                 UpdatedAt = nowUtc
             },
 
-            // 上月创建，不计入 monthlyOrders；
-            // 本月完成，所以计入 monthlyRevenue。
+            // 上月创建、本月完成：成交时间在本月，
+            // 所以同时计入 monthlyOrders 和 monthlyRevenue。
             new Order
             {
                 CarId = soldCar.Id,
@@ -777,7 +776,7 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
             },
 
             // 下月第一刻创建并完成，
-            // 不进入当前月份的订单量和成交额。
+            // 不进入当前月份的成交数和成交额。
             new Order
             {
                 CarId = soldCar.Id,
@@ -787,6 +786,19 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
                 Status = OrderStatus.Completed,
                 CreatedAt = startOfNextMonth,
                 UpdatedAt = startOfNextMonth
+            },
+
+            // 本月创建、已经关闭的对话：不是成交，不计入 monthlyOrders，
+            // 也不计入 monthlyRevenue。如果成交数按创建的订单数统计，这一笔会被多算
+            new Order
+            {
+                CarId = soldCar.Id,
+                BuyerId = buyer.Id,
+                SellerId = seller.Id,
+                Price = 7000m,
+                Status = OrderStatus.Cancelled,
+                CreatedAt = startOfMonth,
+                UpdatedAt = nowUtc
             });
 
         await db.SaveChangesAsync();
@@ -830,8 +842,8 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
         // 测试数据库保留 1 个 Admin，再加入 seller 和 buyer。
         Assert.Equal(3, stats.TotalUsers);
 
-        // 当前月创建了 2 个订单；
-        // 当前月完成金额为 10000 + 20000。
+        // 当前月成交了 2 笔（Pending 和已关闭的对话不计入）；
+        // 当前月成交金额为 10000 + 20000。
         Assert.Equal(2, stats.MonthlyOrders);
         Assert.Equal(30000m, stats.MonthlyRevenue);
 

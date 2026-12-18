@@ -117,8 +117,8 @@ function AdminDashboardPage() {
           icon: Users,
         },
         {
-          // 后端字段沿用 monthlyOrders：订单表承担对话，这里统计本月发起的对话数
-          title: "Conversations this month",
+          // 后端字段沿用 monthlyOrders：订单表承担对话，这里是本月成交（Completed）的订单数
+          title: "Sales this month",
           value: formatNumber(stats.monthlyOrders),
           icon: ShoppingCart,
         },

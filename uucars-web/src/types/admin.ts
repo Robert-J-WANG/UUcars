@@ -18,7 +18,7 @@ export interface AdminStats {
   pendingCars: number;
   publishedCars: number;
   totalUsers: number;
-  monthlyOrders: number;
+  monthlyOrders: number; // 本月成交的订单数
   monthlyRevenue: number;
   dailyNewCars: DailyCarStat[];
   dailyRevenue: DailyRevenueStat[];
