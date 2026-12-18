@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { ordersApi } from "@/api";
 import MessagesPage from "@/pages/MessagesPage";
 import type { Order, PagedResponse } from "@/types";
@@ -117,5 +117,45 @@ describe("MessagesPage", () => {
     renderPage();
 
     expect(await screen.findByText("No messages yet")).toBeInTheDocument();
+  });
+
+  it("直接打开收件箱时没有站内的上一页，返回入口是指向车辆列表的 Browse cars 链接", async () => {
+    vi.mocked(ordersApi.getMyConversations).mockResolvedValue(page([buying]));
+    renderPage();
+
+    expect(await screen.findByRole("link", { name: "Browse cars" })).toHaveAttribute(
+      "href",
+      "/cars",
+    );
+    expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
+  });
+
+  it("从站内的另一个页面进入时，Back 回到那个页面", async () => {
+    vi.mocked(ordersApi.getMyConversations).mockResolvedValue(page([buying]));
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={["/cars/7"]}>
+          <Routes>
+            <Route
+              path="/cars/:id"
+              element={
+                <>
+                  <p>Car page</p>
+                  <Link to="/messages">Open messages</Link>
+                </>
+              }
+            />
+            <Route path="/messages" element={<MessagesPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    // 通过站内链接进入收件箱，这样就有了上一页
+    await user.click(screen.getByRole("link", { name: "Open messages" }));
+    await user.click(await screen.findByRole("button", { name: "Back" }));
+
+    expect(await screen.findByText("Car page")).toBeInTheDocument();
   });
 });
