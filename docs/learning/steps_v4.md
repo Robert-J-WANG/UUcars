@@ -1973,3 +1973,287 @@ git commit -m "docs: add the Step 81 notes"
 ```
 
 通过条件：`git status --short` 没有输出。
+
+## Step 82 · 车源生命周期的界面
+
+### 这一步做什么
+
+修改已发布车辆、撤回、在别处售出（Step 80）和 Admin 下架（Step 81）在接口上已经可用，页面上还做不到：
+
+1. 车主看已发布的车辆没有任何按钮，编辑页也拒绝打开它。
+2. Admin 没有按状态查看和下架车辆的页面；拒绝接口要求原因之后，现有的 "Reject" 按钮点击会失败。
+3. 撤回和下架的新通知，点击后跳到首页。
+4. 撤回的车在收藏页显示成 "Draft"；未登录时的按钮还写着 "Sign in to purchase"。
+5. 已售车辆上没有回到成交对话的入口。
+
+这一步主要改前端。后端只为第 5 项增加一个返回字段。
+
+### 1. 车主的操作按钮
+
+车主能做什么由车辆状态决定，卡片（My Listings）和车辆详情页要保持一致，所以做成一个组件 `ListingActions`，两处共用：
+
+| 车辆状态 | 按钮 |
+| --- | --- |
+| `Draft` | Edit、Submit for Review（卡片上写 Submit）、Delete |
+| `Published` | Edit、Withdraw、Mark sold |
+| `Sold`（在本站成交） | View conversation |
+| `PendingReview`、在别处售出的 `Sold` | 没有按钮 |
+
+已售车辆没有 Edit 和 Delete：成交记录、评价和对话都指向它。
+
+#### 1.1 哪些操作要确认
+
+删除、撤回和标记售出要么无法撤销，要么会关闭买家的对话，点击后先弹出确认框，说明后果；提交审核直接执行。四个操作共用一个 mutation，用参数区分调用哪个接口：
+
+```tsx
+function runAction(action: ListingAction, carId: number) {
+  switch (action) {
+    case "submit":
+      return carsApi.submit(carId);
+    case "delete":
+      return carsApi.delete(carId);
+    case "withdraw":
+      return carsApi.withdraw(carId);
+    case "sold":
+      return carsApi.markSoldElsewhere(carId);
+  }
+}
+```
+
+#### 1.2 操作之后刷新哪些数据
+
+车辆状态一变，我的车辆、车辆详情、公开列表和相关对话的缓存都过期了。`invalidateQueries` 把匹配的缓存标记为过期，默认还会立即重新请求页面上正在使用的查询。删除是个例外：在详情页删除草稿时，这辆车的详情查询仍在使用中，立即重新请求只会得到 404。所以删除时对车辆详情传 `refetchType: "none"`，只标记过期、不重新请求：
+
+```tsx
+for (const key of AFFECTED_QUERIES) {
+  // 删掉的车再请求会得到 404：车辆详情只标记为过期，不立即重新请求
+  const refetchType = action === "delete" && key === "car" ? "none" : "active";
+  queryClient.invalidateQueries({ queryKey: [key], refetchType });
+}
+if (action === "delete") onDeleted?.();
+```
+
+详情页传入 `onDeleted`，删除后跳到 My Listings，并用 `replace` 替换当前历史记录，后退不会回到已经删除的车辆。卡片上删除后列表自己刷新，不需要跳转。
+
+### 2. 编辑已发布车辆
+
+编辑页原来只接受草稿。现在也接受 `Published`，并有三点区别：不显示 "Submit for Review"；页面上提示改动保存后买家立即可见；保存成功后离开编辑页。
+
+```tsx
+if (car?.status === "Published") {
+  if (location.key !== "default") navigate(-1);
+  else navigate("/profile/listings");
+}
+```
+
+已发布的车保存就完成了，回到进入编辑页之前的页面。直接打开链接时没有站内的上一页，`location.key` 是 `"default"`，回到 My Listings。草稿保存后留在本页，因为还要传图片、提交审核。
+
+保存后除了车辆详情，还要让公开列表、我的车辆和对话的缓存过期：未关闭的对话显示的是车辆当前价格（Step 80）。
+
+放开已发布车辆之后，页面还要判断是不是车主。普通用户读别人的草稿会得到 404，原来"只接受草稿"顺带挡住了别人；已发布车辆的详情对所有人公开，任何登录用户打开 `/cars/{id}/edit` 都能读到数据。保存会被后端以 403 拒绝，但表单本来就不该出现：
+
+```tsx
+const blockedReason =
+  car.sellerId !== userId
+    ? "You can only edit your own listings."
+    : car.status !== "Draft" && !isPublished
+      ? `This car cannot be edited in its current status (${car.status}).`
+      : null;
+```
+
+### 3. Admin 页面
+
+#### 3.1 All Cars
+
+`/admin/cars` 按状态列出车辆，状态放在地址的 `status` 参数里，刷新和分享链接后仍然停在同一个筛选上。已发布的车辆有 "Take down"，任何一辆都有 "Remove"；删除不可撤销，先弹确认框。
+
+#### 3.2 原因输入框
+
+拒绝和下架都要填原因，共用 `ReasonDialog`。表单沿用联系卖家对话框的做法（React Hook Form 加 Zod），校验规则和后端一致：
+
+```tsx
+const reasonSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(1, "Please give a reason")
+    .max(REASON_MAX_LENGTH, `Reason must not exceed ${REASON_MAX_LENGTH} characters`),
+});
+```
+
+前端校验只为了即时提示，长度限制仍由后端保证。请求失败时对话框和已写的原因保留。
+
+### 4. 已售车辆回到成交对话
+
+对话页的地址是订单 Id，而车辆接口只返回车辆本身的信息，页面不知道是哪个对话成交的。两个响应类型增加字段 `SaleConversationId`，只在车主读取自己的车时填写。
+
+我的车辆列表在投影里带上已完成的订单：
+
+```csharp
+Orders = c.Orders
+    .Where(o => o.Status == OrderStatus.Completed)
+    .Select(o => new Order { Id = o.Id, Status = o.Status })
+    .ToList()
+```
+
+车辆详情用**筛选的 `Include`**：`Include` 里可以带 `Where`，只把符合条件的关联行加载进导航属性，这里只取已完成的订单：
+
+```csharp
+.Include(c => c.Orders.Where(o => o.Status == OrderStatus.Completed))
+```
+
+字段的值由服务层填写：
+
+```csharp
+private static int? SaleConversationIdOf(Car car)
+{
+    return car.Orders.FirstOrDefault(o => o.Status == OrderStatus.Completed)?.Id;
+}
+```
+
+只有我的车辆列表和车主本人的详情分支调用它。公开列表、收藏和 Admin 的接口走原来的映射，这个字段一直是 `null`：成交对话属于买卖双方。在别处售出的车没有已完成的订单，字段是 `null`，页面不显示按钮。
+
+按钮复用 `useOpenConversation`（Step 79）：宽屏打开右下角小窗，窄屏进入对话页。确认成交后，对话页同时让车辆详情的缓存过期，详情页才能显示出按钮。
+
+### 5. 买家一侧
+
+#### 5.1 收藏页可以联系卖家
+
+收藏的车是买家最可能联系卖家的车。详情页原来把"有没有未关闭的对话"的查询、联系卖家的对话框和按钮写在页面里，现在移到组件 `ContactSellerButton`，详情页和收藏页共用：
+
+```tsx
+const { data: openConversationId, isLoading } = useQuery({
+  // key 里带用户 Id：结果是当前用户自己的对话，不能被换账号后的用户复用
+  queryKey: ["open-conversation", userId, car.id],
+  queryFn: () => ordersApi.getOpenConversationId(car.id),
+  enabled: userId !== undefined,
+});
+```
+
+收藏页只给在售、不是自己的车显示它，Admin 不显示。每张这样的卡片查询一次，一页最多十辆，请求量有限。
+
+#### 5.2 通知、标签和文字
+
+- `ListingWithdrawn` 发给买家，进入对话页；`ListingTakenDown` 发给卖家，和 `CarRejected` 一样进入编辑页。
+- 收藏页里撤回、下架和删除的车对收藏的人没有区别，都显示 "Unavailable"；已售仍显示 "Sold"。
+- 未登录时的按钮改为 "Sign in to contact seller"。
+
+### 6. 测试与验证
+
+#### 6.1 组件测试
+
+| 组件或页面 | 验证的行为 |
+| --- | --- |
+| `ListingActions` | 撤回要先确认，取消时不调用接口；草稿提交不需要确认；删除确认后调用接口并通知父页面；已售车辆只有查看对话 |
+| `AdminCarsPage` | 默认显示已发布车辆，草稿没有下架按钮；下架原因必填 |
+| `AdminPendingPage` | 拒绝时把填写的原因发给接口 |
+| `EditCarPage` | 已发布车辆没有提交按钮，保存后回到上一页；草稿保存后留在本页；已售车辆和别人的车辆不显示表单 |
+| `MyFavoritesPage` | 只有在售车辆能联系卖家；聊过的显示 View conversation |
+
+#### 6.2 后端和端到端测试
+
+`CarServiceTests` 验证成交对话的 Id 只返回给车主、在别处售出时为 `null`。投影和筛选的 `Include` 要在真实数据库上验证，所以成交的集成测试增加断言：卖家的车辆列表和车辆详情返回成交的那个对话，而不是之前被关闭的对话。
+
+端到端测试在"买家关闭对话"之后继续：买家重新发起对话，卖家登录后在 My Listings 撤回车辆，对话变为 `Cancelled`。场景接在已有测试里复用账号，是因为登录接口限制同一 IP 每分钟 20 次，整套测试共用这个额度。
+
+#### 6.3 验证结果
+
+后端运行 `dotnet test`，前端运行 `npm run lint`、`npm test -- --run`、`npm run build` 和 `npm run e2e`，全部通过。
+
+### 7. 提交、合并与发布
+
+#### 7.1 本步的提交
+
+后端的新字段、界面、端到端场景和设计文档的调整分别提交：
+
+```bash
+git add UUcars.API UUcars.Tests
+git commit -m "feat(cars): return the sale conversation to the listing owner"
+git add uucars-web/src
+git commit -m "feat(frontend): manage published listings and take them down with a reason"
+git add uucars-web/e2e
+git commit -m "test(e2e): cover withdrawing a listing with an open conversation"
+git add docs/design/v4.md
+git commit -m "docs: adjust the listing lifecycle display rules"
+```
+
+| 提交 | 提交信息 | 内容 |
+| --- | --- | --- |
+| `28c47fb` | `feat(cars): return the sale conversation to the listing owner` | 成交对话字段和测试 |
+| `92674a8` | `feat(frontend): manage published listings and take them down with a reason` | 本步的全部界面和组件测试 |
+| `e62f44e` | `test(e2e): cover withdrawing a listing with an open conversation` | 撤回关闭对话的端到端场景 |
+| `f19affd` | `docs: adjust the listing lifecycle display rules` | 设计文档的生命周期显示规则 |
+
+编辑页的车主判断单独提交：
+
+```bash
+git add uucars-web/src
+git commit -m "fix(frontend): show the edit form only to the listing owner"
+```
+
+学习笔记单独提交，之后更新技术文档和 README 并单独提交：
+
+```bash
+git add docs/learning/steps_v4.md
+git commit -m "docs: add the Step 82 notes"
+git add docs/technical README.md
+git commit -m "docs: describe the listing lifecycle"
+```
+
+通过条件：`git status --short` 没有输出。
+
+#### 7.2 推送并合并到 develop
+
+```bash
+git push -u origin feature/v4-listing-lifecycle
+```
+
+通过条件：Backend Build & Tests、Frontend Build & Tests 和 E2E Tests 三个 Job 全部成功。
+
+```bash
+git switch develop
+git pull --ff-only origin develop
+git merge --no-ff feature/v4-listing-lifecycle -m "merge: v4 listing lifecycle into develop"
+git push origin develop
+```
+
+通过条件：`develop` 上的 CI 全部成功。
+
+#### 7.3 发布
+
+在 GitHub 上创建 `develop → main` 的 Pull Request，标题 `Release: listing lifecycle`。这一阶段没有数据库迁移，发布前不需要处理线上数据。CD 先更新 API、再发布前端，两步之间旧前端的 "Reject" 请求不带原因，会失败；这个操作只有 Admin 使用。
+
+通过条件：PR 的四项检查全部成功后用 **Create a merge commit** 合并，随后 CD 的三个 Job 和 Smoke Test 全部成功。
+
+#### 7.4 生产验收
+
+验收只做浏览，不在生产环境改变数据；确认框和原因框打开后选 Cancel。
+
+| 验收项 | 通过条件 |
+| --- | --- |
+| 发布一致性 | 前端 `release.json` 和 CD Run 对应同一个 Release SHA |
+| All Cars | Admin 打开页面，列表加载，按状态切换正常 |
+| 原因输入框 | 有待审核车辆时，点 Reject 弹出原因框 |
+| 车主按钮 | 自己的已发布车辆有 Edit、Withdraw、Mark sold；Withdraw 弹出确认框 |
+| 已售车辆 | 在本站成交的车辆有 View conversation |
+| 收藏页 | 在售车辆是 Remove 和 Contact seller |
+| 未登录 | 车辆页按钮是 "Sign in to contact seller" |
+| 手机宽度 | 卡片和详情页的按钮排在一行 |
+
+#### 7.5 同步回 develop 并清理分支
+
+```bash
+git switch main
+git pull --ff-only origin main
+git switch develop
+git pull --ff-only origin develop
+git merge --ff-only main
+git push origin develop
+```
+
+通过条件：本地与远程的 `main`、`develop` 指向同一个提交。确认后删除功能分支：
+
+```bash
+git branch -d feature/v4-listing-lifecycle
+git push origin --delete feature/v4-listing-lifecycle
+```
