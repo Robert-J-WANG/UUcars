@@ -1,6 +1,7 @@
 import apiClient from "./client";
 import type {
   Car,
+  CarStatus,
   PagedResponse,
   ApiResponse,
   AdminStats,
@@ -19,6 +20,19 @@ export const adminApi = {
     return response.data.data!;
   },
 
+  // 按状态查看车辆（已发布、草稿、待审核、已售）
+  getCars: async (
+    status: CarStatus,
+    page = 1,
+    pageSize = 20,
+  ): Promise<PagedResponse<Car>> => {
+    const response = await apiClient.get<ApiResponse<PagedResponse<Car>>>(
+      "/admin/cars",
+      { params: { status, page, pageSize } },
+    );
+    return response.data.data!;
+  },
+
   approve: async (carId: number): Promise<Car> => {
     const response = await apiClient.post<ApiResponse<Car>>(
       `/admin/cars/${carId}/approve`,
@@ -26,9 +40,19 @@ export const adminApi = {
     return response.data.data!;
   },
 
-  reject: async (carId: number): Promise<Car> => {
+  // 拒绝审核和下架都必须给出原因，卖家会在通知里看到
+  reject: async (carId: number, reason: string): Promise<Car> => {
     const response = await apiClient.post<ApiResponse<Car>>(
       `/admin/cars/${carId}/reject`,
+      { reason },
+    );
+    return response.data.data!;
+  },
+
+  takeDown: async (carId: number, reason: string): Promise<Car> => {
+    const response = await apiClient.post<ApiResponse<Car>>(
+      `/admin/cars/${carId}/take-down`,
+      { reason },
     );
     return response.data.data!;
   },

@@ -132,6 +132,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         public string Title { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;
         public decimal Price { get; set; }
+        public int? SaleConversationId { get; set; }
     }
 
     protected class PagedData<T>

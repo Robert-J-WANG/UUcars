@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using UUcars.API.DTOs;
 using UUcars.API.DTOs.Requests;
 using UUcars.API.DTOs.Responses;
@@ -17,13 +18,16 @@ public class CarService
     private readonly ICarImageRepository _carImageRepository;
     private readonly ICarRepository _carRepository;
     private readonly ILogger<CarService> _logger;
+    private readonly ListingConversationCloser _conversationCloser;
 
     // 构造函数新增 IStorageService
     private readonly IStorageService _storageService;
 
     public CarService(ICacheService cache, ICarImageRepository carImageRepository, ICarRepository carRepository,
+        ListingConversationCloser conversationCloser,
         ILogger<CarService> logger, IStorageService storageService)
     {
+        _conversationCloser = conversationCloser;
         _cache = cache; // ✅ 新增
         _carImageRepository = carImageRepository;
         _carRepository = carRepository;
@@ -89,7 +93,7 @@ public class CarService
         car.Status = CarStatus.PendingReview;
         car.UpdatedAt = DateTime.UtcNow;
 
-        var updated = await _carRepository.UpdateAsync(car, cancellationToken);
+        var updated = await SaveCarAsync(car, cancellationToken);
 
         //清除待审核车辆列表缓存
         await _cache.RemoveByPrefixAsync(CacheKeys.PendingCarsPrefix, cancellationToken);
@@ -115,12 +119,8 @@ public class CarService
         if (car.SellerId != currentUserId)
             throw new ForbiddenException();
 
-        // 只有 Draft 状态可以修改
-        // PendingReview：正在审核中，修改会导致审核内容和实际内容不一致
-        // Published：已上架，买家正在查看，不允许随意修改
-        // Sold / Deleted：已完成或已删除，修改没有意义
-        if (car.Status != CarStatus.Draft)
-            throw new CarStatusException(car.Id, car.Status, CarStatus.Draft);
+        // 草稿和已上架的车可以直接修改，已上架的改完不需要重新审核
+        EnsureSellerCanEdit(car);
 
         car.Title = request.Title;
         car.Brand = request.Brand;
@@ -131,7 +131,8 @@ public class CarService
         car.Description = request.Description;
         car.UpdatedAt = DateTime.UtcNow;
 
-        var updated = await _carRepository.UpdateAsync(car, cancellationToken);
+        var updated = await SaveCarAsync(car, cancellationToken);
+        await ClearPublishedCacheAsync(updated, cancellationToken);
 
         _logger.LogInformation("Car {CarId} updated by seller {SellerId}", car.Id, currentUserId);
 
@@ -149,9 +150,68 @@ public class CarService
             throw new CarStatusException(car.Id, car.Status, CarStatus.Draft);
         car.Status = CarStatus.Deleted;
         car.UpdatedAt = DateTime.UtcNow;
-        await _carRepository.UpdateAsync(car, cancellationToken);
+        await SaveCarAsync(car, cancellationToken);
 
         _logger.LogInformation("Car {CarId} deleted by seller {SellerId}", car.Id, currentUserId);
+    }
+
+    // 撤回：Published → Draft。重新上架需要再次提交审核
+    public Task<CarResponse> WithdrawAsync(int carId, int currentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        return EndPublishedListingAsync(carId, currentUserId, CarStatus.Draft,
+            NotificationTypes.ListingWithdrawn, "has been withdrawn by the seller", cancellationToken);
+    }
+
+    // 在别处售出：Published → Sold。没有成交的对话，所以不会产生评价
+    public Task<CarResponse> MarkSoldElsewhereAsync(int carId, int currentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        return EndPublishedListingAsync(carId, currentUserId, CarStatus.Sold,
+            NotificationTypes.ConversationClosed, "has been sold", cancellationToken);
+    }
+
+    // 卖家结束一条已上架的车源：改车辆状态、关闭这辆车所有未结束的对话，再通知这些买家
+    private async Task<CarResponse> EndPublishedListingAsync(
+        int carId,
+        int currentUserId,
+        CarStatus newStatus,
+        string notificationType,
+        string outcome,
+        CancellationToken cancellationToken)
+    {
+        var car = await _carRepository.GetByIdAsync(carId, cancellationToken);
+
+        if (car == null)
+            throw new CarNotFoundException(carId);
+        if (car.SellerId != currentUserId)
+            throw new ForbiddenException();
+        if (car.Status != CarStatus.Published)
+            throw new CarStatusException(car.Id, car.Status, CarStatus.Published);
+
+        car.Status = newStatus;
+        car.UpdatedAt = DateTime.UtcNow;
+
+        var closedConversations = await _conversationCloser.CloseAsync(car.Id, cancellationToken);
+
+        // 车辆和对话由同一个 DbContext 跟踪，保存车辆的这一次 SaveChanges 会把对话一起写入：
+        // 两者要么都成功，要么都不改
+        var updated = await SaveCarAsync(car, cancellationToken);
+
+        // 保存成功之后才清缓存和发通知
+        await _cache.RemoveByPrefixAsync(CacheKeys.PublishedCarsPrefix, cancellationToken);
+
+        await _conversationCloser.NotifyBuyersAsync(
+            closedConversations,
+            notificationType,
+            $"\"{car.Title}\" {outcome}. The conversation is closed.",
+            cancellationToken);
+
+        _logger.LogInformation(
+            "Listing {CarId} changed to {Status} by seller {SellerId}; {ClosedCount} conversations closed",
+            car.Id, newStatus, currentUserId, closedConversations.Count);
+
+        return MapToResponse(updated);
     }
 
 
@@ -169,9 +229,7 @@ public class CarService
         if (car.SellerId != currentUserId)
             throw new ForbiddenException();
 
-        // 只有 Draft 状态才能添加图片
-        if (car.Status != CarStatus.Draft)
-            throw new CarStatusException(car.Id, car.Status, CarStatus.Draft);
+        EnsureSellerCanEdit(car);
 
         // 验证文件
         var (isValid, error) = FileValidator.Validate(request.File);
@@ -196,6 +254,7 @@ public class CarService
         };
 
         var created = await _carImageRepository.AddAsync(image, cancellationToken);
+        await ClearPublishedCacheAsync(car, cancellationToken);
 
         _logger.LogInformation("Image added to car {CarId} by seller {SellerId}", carId, currentUserId);
 
@@ -216,8 +275,7 @@ public class CarService
         if (car.SellerId != currentUserId)
             throw new ForbiddenException();
 
-        if (car.Status != CarStatus.Draft)
-            throw new CarStatusException(car.Id, car.Status, CarStatus.Draft);
+        EnsureSellerCanEdit(car);
 
         // 再验证图片存在，且属于这辆车
         // 为什么要检查 image.CarId == carId？
@@ -235,6 +293,7 @@ public class CarService
         await _storageService.DeleteAsync(fileName, cancellationToken);
 
         await _carImageRepository.DeleteAsync(image, cancellationToken);
+        await ClearPublishedCacheAsync(car, cancellationToken);
 
         _logger.LogInformation("Image {ImageId} deleted from car {CarId} by seller {SellerId}",
             imageId, carId, currentUserId);
@@ -255,8 +314,7 @@ public class CarService
         if (car.SellerId != currentUserId)
             throw new ForbiddenException();
 
-        if (car.Status != CarStatus.Draft)
-            throw new CarStatusException(car.Id, car.Status, CarStatus.Draft);
+        EnsureSellerCanEdit(car);
 
         // 数量上限校验：一辆车最多 10 张图
         // 在后端统一校验（而不是让前端自己算），避免前端并行上传时的竞态问题
@@ -309,6 +367,7 @@ public class CarService
 
         // 一次性批量写入数据库（一个事务，不会出现部分成功）
         var created = await _carImageRepository.AddRangeAsync(newImages, cancellationToken);
+        await ClearPublishedCacheAsync(car, cancellationToken);
 
         _logger.LogInformation(
             "{Count} images added to car {CarId} by seller {SellerId}",
@@ -327,7 +386,7 @@ public class CarService
         var car = await _carRepository.GetByIdAsync(carId, cancellationToken);
         if (car == null) throw new CarNotFoundException(carId);
         if (car.SellerId != currentUserId) throw new ForbiddenException();
-        if (car.Status != CarStatus.Draft) throw new CarStatusException(car.Id, car.Status, CarStatus.Draft);
+        EnsureSellerCanEdit(car);
 
         // 取出这辆车的所有图片，验证请求里的 ImageId 都属于这辆车
         // IDOR 防护：防止用户把别人车辆的 ImageId 塞进来
@@ -346,6 +405,7 @@ public class CarService
 
         // 统一批量写回
         await _carImageRepository.UpdateSortOrdersAsync(existingImages, cancellationToken);
+        await ClearPublishedCacheAsync(car, cancellationToken);
         _logger.LogInformation(
             "Images reordered for car {CarId} by seller {SellerId}", carId, currentUserId);
 
@@ -392,7 +452,13 @@ public class CarService
             request,
             cancellationToken);
 
-        var items = cars.Select(MapToResponse).ToList();
+        // 这个列表只给车主本人，所以可以带上成交对话的 Id
+        var items = cars.Select(car =>
+        {
+            var response = MapToResponse(car);
+            response.SaleConversationId = SaleConversationIdOf(car);
+            return response;
+        }).ToList();
 
         return PagedResponse<CarResponse>.Create(items, totalCount, request.Page, request.PageSize);
     }
@@ -420,10 +486,50 @@ public class CarService
         // 车主可以查看自己发布的车辆（Draft / PendingReview 等）
 
         if (currentUserId.HasValue && car.SellerId == currentUserId.Value && car.Status != CarStatus.Deleted)
-            return MapToDetailResponse(car);
+        {
+            var response = MapToDetailResponse(car);
+            response.SaleConversationId = SaleConversationIdOf(car);
+            return response;
+        }
 
         // 既不是 Published，也没有对应权限，对外表现为"不存在"
         throw new CarNotFoundException(carId);
+    }
+
+    // 成交对话的 Id；没有成交对话（还没卖出，或在别处售出）时为 null。
+    // 只写进返回给车主的响应：公开接口和 Admin 的列表都不带它
+    private static int? SaleConversationIdOf(Car car)
+    {
+        return car.Orders.FirstOrDefault(o => o.Status == OrderStatus.Completed)?.Id;
+    }
+
+    // 卖家能修改内容和图片的状态：草稿和已上架。
+    // 审核中的车不能改（审核过的内容要和上架的一致），已售和已删除的车没有修改的意义
+    private static void EnsureSellerCanEdit(Car car)
+    {
+        if (car.Status is not (CarStatus.Draft or CarStatus.Published))
+            throw new CarStatusException(car.Id, car.Status, CarStatus.Draft);
+    }
+
+    // 已上架车辆的改动会出现在公开列表里，要清掉列表缓存；草稿不在列表里，不用清
+    private async Task ClearPublishedCacheAsync(Car car, CancellationToken cancellationToken)
+    {
+        if (car.Status == CarStatus.Published)
+            await _cache.RemoveByPrefixAsync(CacheKeys.PublishedCarsPrefix, cancellationToken);
+    }
+
+    // 保存车辆。读取之后这一行被别的操作改过（RowVersion 对不上）时返回 409，让调用方刷新后重试
+    private async Task<Car> SaveCarAsync(Car car, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _carRepository.UpdateAsync(car, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _logger.LogWarning("Concurrency conflict when saving car {CarId}", car.Id);
+            throw new ConcurrencyException();
+        }
     }
 
 // 实体 → DTO 的映射方法

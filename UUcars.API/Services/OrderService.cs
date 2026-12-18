@@ -428,7 +428,9 @@ public class OrderService
             BuyerUsername = order.Buyer?.Username ?? string.Empty,
             SellerId = order.SellerId,
             SellerUsername = order.Seller?.Username ?? string.Empty,
-            Price = order.Price,
+            // 未结束的对话显示车辆当前的挂牌价（卖家可以修改已上架车辆的价格，成交记录的就是它）；
+            // 结束的对话显示订单里保存的价格
+            Price = order.Status == OrderStatus.Pending && order.Car != null ? order.Car.Price : order.Price,
             Status = order.Status.ToString(),
             CreatedAt = order.CreatedAt,
             UpdatedAt = order.UpdatedAt,

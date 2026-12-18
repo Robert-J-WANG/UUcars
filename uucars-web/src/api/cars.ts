@@ -43,7 +43,7 @@ export const carsApi = {
     return response.data.data!;
   },
 
-  // 修改草稿
+  // 修改草稿或已发布的车辆
   update: async (id: number, data: CarUpdateRequest): Promise<Car> => {
     const response = await apiClient.put<ApiResponse<Car>>(`/cars/${id}`, data);
     return response.data.data!;
@@ -58,6 +58,22 @@ export const carsApi = {
   submit: async (id: number): Promise<Car> => {
     const response = await apiClient.post<ApiResponse<Car>>(
       `/cars/${id}/submit`,
+    );
+    return response.data.data!;
+  },
+
+  // 撤回已发布的车辆：回到草稿
+  withdraw: async (id: number): Promise<Car> => {
+    const response = await apiClient.post<ApiResponse<Car>>(
+      `/cars/${id}/withdraw`,
+    );
+    return response.data.data!;
+  },
+
+  // 车在平台以外卖掉了：标记为已售
+  markSoldElsewhere: async (id: number): Promise<Car> => {
+    const response = await apiClient.post<ApiResponse<Car>>(
+      `/cars/${id}/sold-elsewhere`,
     );
     return response.data.data!;
   },

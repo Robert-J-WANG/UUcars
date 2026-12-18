@@ -1,14 +1,18 @@
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { adminApi } from "@/api";
 import { Button } from "@/components/ui/button";
 import EmptyState from "@/components/EmptyState";
+import ReasonDialog from "@/components/ReasonDialog";
 import { CheckCircle, ExternalLink } from "lucide-react";
 import { formatMileage, formatPrice } from "@/lib/format";
 import { Link } from "react-router-dom";
+import type { Car } from "@/types";
 
 export default function AdminPendingPage() {
   const queryClient = useQueryClient();
+  const [rejecting, setRejecting] = useState<Car | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-pending"],
@@ -26,11 +30,15 @@ export default function AdminPendingPage() {
   });
 
   const rejectMutation = useMutation({
-    mutationFn: (carId: number) => adminApi.reject(carId),
+    mutationFn: ({ carId, reason }: { carId: number; reason: string }) =>
+      adminApi.reject(carId, reason),
     onSuccess: () => {
       toast.success("Car returned to seller for revision.");
+      setRejecting(null);
       queryClient.invalidateQueries({ queryKey: ["admin-pending"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-cars"] });
     },
+    // 出错时保留对话框和已写的原因
     onError: (error) => toast.error(error.message),
   });
 
@@ -116,7 +124,7 @@ export default function AdminPendingPage() {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => rejectMutation.mutate(car.id)}
+                onClick={() => setRejecting(car)}
                 disabled={rejectMutation.isPending}
               >
                 Reject
@@ -134,6 +142,22 @@ export default function AdminPendingPage() {
           </div>
         ))}
       </div>
+
+      {rejecting && (
+        <ReasonDialog
+          title="Reject this listing?"
+          description={
+            <>
+              <span className="font-semibold">{rejecting.title}</span> goes back to draft. The
+              seller receives your reason.
+            </>
+          }
+          confirmLabel="Reject listing"
+          isSubmitting={rejectMutation.isPending}
+          onConfirm={(reason) => rejectMutation.mutate({ carId: rejecting.id, reason })}
+          onClose={() => setRejecting(null)}
+        />
+      )}
     </div>
   );
 }

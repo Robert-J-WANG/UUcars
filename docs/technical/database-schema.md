@@ -116,9 +116,9 @@ seller of a car. Status is stored as text:
 
 | Status | Meaning |
 |---|---|
-| `Pending` | An open conversation. |
+| `Pending` | An open conversation. `Price` holds the listing price when it started; the API returns the car's current price. |
 | `Completed` | The seller chose this buyer and the car was sold; `Price` is the listing price at that moment. |
-| `Cancelled` | A closed conversation. |
+| `Cancelled` | A closed conversation, ended by a participant or because the car left `Published`. |
 
 Indexes:
 
@@ -176,6 +176,8 @@ tokens are not stored.
 update/delete API; the table does not enforce database-level immutability. It stores the
 Admin user, action, entity type, entity ID, optional detail and creation time.
 `EntityType` and `EntityId` are generic references rather than foreign keys.
+The vehicle actions are `CarApproved`, `CarRejected`, `CarTakenDown` and
+`CarDeleted`; a rejection or take-down keeps its reason in `Detail`.
 The `(Action, CreatedAt)` index supports operational review.
 
 ### Notifications
