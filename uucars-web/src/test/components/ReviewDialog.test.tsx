@@ -17,6 +17,8 @@ const mockOrder: Order = {
   carId: 7,
   carTitle: "2015 Kia Cerato",
   carCoverImageUrl: null,
+  carStatus: "Sold",
+  firstMessage: null,
   buyerId: 2,
   buyerUsername: "buyer1",
   sellerId: 10,

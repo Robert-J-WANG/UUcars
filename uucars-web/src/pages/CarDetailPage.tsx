@@ -1,19 +1,12 @@
 // src/pages/CarDetailPage.tsx
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { carsApi, favoritesApi, ordersApi } from "@/api";
+import { carsApi, favoritesApi } from "@/api";
 import { useAuthStore } from "@/stores/authStore";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useEffect, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import EnquiryDialog from "@/components/EnquiryDialog";
 import ImageGallery from "@/components/ImageGallery";
 import LoadingState from "@/components/LoadingState";
 import StatusBadge from "@/components/StatusBadge";
@@ -126,7 +119,6 @@ export default function CarDetailPage() {
     onSettled: () => invalidateFavoriteQueries(),
   });
 
-  /* ── 下单 mutation ── */
   /* ── 提交审核 mutation（卖家本人，草稿状态） ── */
   const submitMutation = useMutation({
     mutationFn: () => carsApi.submit(carId),
@@ -139,21 +131,6 @@ export default function CarDetailPage() {
     onError: (error) => toast.error(error.message),
   });
 
-  const orderMutation = useMutation({
-    mutationFn: () => ordersApi.create({ carId }),
-    onSuccess: () => {
-      setDialogOpen(false);
-      toast.success("Order placed successfully!");
-      queryClient.invalidateQueries({ queryKey: ["car", carId] });
-      queryClient.invalidateQueries({ queryKey: ["cars"] });
-      navigate("/profile/purchases");
-    },
-    onError: (error) => {
-      setDialogOpen(false);
-      toast.error(error.message);
-    },
-  });
-
   // 等待会话恢复时车辆请求还没有发出（isLoading 为 false），
   // 需要单独判断 isInitializing，否则会误显示 "Car not found"。
   if (isInitializing || isLoading) return <LoadingState />;
@@ -162,13 +139,14 @@ export default function CarDetailPage() {
   /* ── 权限判断 ── */
   const isAdmin = user?.role === "Admin";
   const isOwner = user?.id === car?.sellerId;
-  const canBuy =
+  // 买家可以对在售车辆联系卖家（发起询盘）；车主和 Admin 不能
+  const canContactSeller =
     isAuthenticated() && !isAdmin && !isOwner && car?.status === "Published";
   // 审核状态只对卖家本人和 Admin 有意义；
   // 买家能打开的车辆都已发布，显示 "Published" 只会增加干扰。
   const canSeeStatus = isOwner || isAdmin;
   const canEditDraft = isOwner && car.status === "Draft";
-  const hasActions = !isAuthenticated() || canEditDraft || canBuy;
+  const hasActions = !isAuthenticated() || canEditDraft || canContactSeller;
 
   // 品牌和型号是卖家自己输入的，可能是小写（如 "nissan"）。
   // capitalize 只在显示时把每个单词的首字母变成大写，不改数据；
@@ -358,7 +336,7 @@ export default function CarDetailPage() {
                     </>
                   )}
 
-                  {canBuy && (
+                  {canContactSeller && (
                     <div className="flex flex-col gap-6">
                       <Button
                         variant="outline"
@@ -381,7 +359,7 @@ export default function CarDetailPage() {
                         className="w-full"
                         onClick={() => setDialogOpen(true)}
                       >
-                        Buy Now
+                        Contact seller
                       </Button>
                     </div>
                   )}
@@ -395,40 +373,10 @@ export default function CarDetailPage() {
       {/* 同品牌推荐：只推荐在售车辆，当前这辆不重复出现 */}
       <SimilarCars brand={car.brand} excludeCarId={car.id} />
 
-      {/* ── 下单确认弹窗 ── */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Confirm Purchase</DialogTitle>
-            <DialogDescription>
-              You are about to purchase{" "}
-              <span className="font-semibold">{car.title}</span> for{" "}
-              <span
-                className="font-semibold text-accent"
-              >
-                {formatPrice(car.price)}
-              </span>
-              . This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDialogOpen(false)}
-              disabled={orderMutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="accent"
-              onClick={() => orderMutation.mutate()}
-              disabled={orderMutation.isPending}
-            >
-              {orderMutation.isPending ? "Processing..." : "Confirm Purchase"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* ── 联系卖家（发起询盘）：打开时渲染、关闭时卸载 ── */}
+      {dialogOpen && (
+        <EnquiryDialog car={car} onClose={() => setDialogOpen(false)} />
+      )}
     </div>
   );
 }

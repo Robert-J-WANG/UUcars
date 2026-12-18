@@ -21,9 +21,14 @@ function getNotificationUrl(notification: Notification): string {
       return `/cars/${notification.relatedId}`;
     case "CarRejected":
       return `/cars/${notification.relatedId}/edit`;
+    // 卖家收到的询盘事件：新询盘、买家撤回
     case "NewOrder":
     case "OrderCancelled":
       return "/profile/sales";
+    // 买家收到的询盘事件：卖家关闭询盘、卖家确认把车卖给你
+    case "EnquiryClosed":
+    case "SaleConfirmed":
+      return "/profile/purchases";
     default:
       return "/";
   }

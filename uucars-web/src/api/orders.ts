@@ -12,6 +12,7 @@ export const ordersApi = {
     return response.data.data!;
   },
 
+  // 买家撤回自己的询盘
   cancel: async (id: number): Promise<Order> => {
     const response = await apiClient.post<ApiResponse<Order>>(
       `/orders/${id}/cancel`
@@ -19,6 +20,15 @@ export const ordersApi = {
     return response.data.data!;
   },
 
+  // 卖家关闭一条询盘，车辆保持在售
+  close: async (id: number): Promise<Order> => {
+    const response = await apiClient.post<ApiResponse<Order>>(
+      `/orders/${id}/close`
+    );
+    return response.data.data!;
+  },
+
+  // 卖家确认把车卖给这位买家：车辆变为已售，同一辆车的其他询盘自动关闭
   complete: async (id: number): Promise<Order> => {
     const response = await apiClient.post<ApiResponse<Order>>(
       `/orders/${id}/complete`

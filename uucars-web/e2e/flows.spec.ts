@@ -106,10 +106,10 @@ test.describe("核心用户流程", () => {
     await expect(carCard).not.toBeVisible({ timeout: 10000 });
   });
 
-  // ── 测试4：买家下单 ────────────────────────────────────────
+  // ── 测试4：买家联系卖家（发起询盘） ──────────────────────────
   // 车辆的准备（创建、提交、审核）全部走 API
-  // 买家下单是这个测试真正要验证的行为，走 UI
-  test("测试4：买家浏览车辆并下单", async ({ page, request }) => {
+  // 买家发起询盘是这个测试真正要验证的行为，走 UI
+  test("测试4：买家浏览车辆并联系卖家", async ({ page, request }) => {
     const uid = Date.now().toString().slice(-6);
 
     // 准备一辆 Published 状态的车辆
@@ -153,25 +153,31 @@ test.describe("核心用户流程", () => {
     // 进入车辆详情页
     await page.goto(`/cars/${carId}`);
 
-    await page.getByRole("button", { name: /buy now/i }).click();
+    await page.getByRole("button", { name: /contact seller/i }).click();
 
-    // 确认下单对话框出现——用正文段落文字断言，避免跟 "Confirm Purchase" 按钮/标题重名冲突
-    await expect(page.getByText(/you are about to purchase/i)).toBeVisible({
+    // 询盘对话框出现：用输入框的标签定位，写下第一条消息
+    const messageBox = page.getByLabel("Message");
+    await expect(messageBox).toBeVisible({ timeout: 10000 });
+    await messageBox.fill("Is it still available? Could I see it this weekend?");
+
+    await page.getByRole("button", { name: /send enquiry/i }).click();
+
+    // 发送成功：出现提示，并跳转到 My Enquiries，
+    // 列表里有这辆车和刚写的消息（车辆仍在售，标题是链接）
+    await expect(page.getByText(/enquiry sent/i)).toBeVisible({
       timeout: 10000,
     });
-
-    await page.getByRole("button", { name: /confirm purchase/i }).click();
-
-    // 下单成功提示
-    await expect(page.getByText(/order.*success/i)).toBeVisible({
+    await expect(page).toHaveURL(/\/profile\/purchases/);
+    await expect(page.getByText(`Published Car ${uid}`)).toBeVisible({
       timeout: 10000,
     });
+    await expect(page.getByText(/is it still available/i)).toBeVisible();
   });
 
-  // ── 测试5：卖家查看收到的订单 ──────────────────────────────
-  // 车辆和订单的准备全部走 API
-  // 卖家查看订单页面是这个测试真正要验证的行为，走 UI
-  test("测试5：卖家查看收到的订单", async ({ page, request }) => {
+  // ── 测试5：卖家查看收到的询盘并确认成交 ────────────────────────
+  // 车辆和询盘的准备全部走 API
+  // 卖家查看询盘并把车卖给买家是这个测试真正要验证的行为，走 UI
+  test("测试5：卖家查看收到的询盘并确认成交", async ({ page, request }) => {
     const uid = Date.now().toString().slice(-6);
 
     // 准备车辆
@@ -205,22 +211,35 @@ test.describe("核心用户流程", () => {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
 
-    // 买家下单
+    // 买家发起询盘（带第一条消息）
     const buyerEmail = `test-buyer2-${uid}@example.com`;
     await createAndVerifyUser(request, buyerEmail);
     const buyerToken = await loginAndGetToken(request, buyerEmail);
     await request.post(`${API}/orders`, {
       headers: { Authorization: `Bearer ${buyerToken}` },
-      data: { carId },
+      data: { carId, message: "Hello, is the Leaf still for sale?" },
     });
 
-    // 卖家登录查看销售订单
+    // 卖家登录查看收到的询盘
     const loginPage = new LoginPage(page);
     await loginPage.loginAndWait(sellerEmail, "Test@123456");
 
     await page.goto("/profile/sales");
 
     await expect(page.getByText(`Seller Sales Car ${uid}`)).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(page.getByText(/is the leaf still for sale/i)).toBeVisible();
+    await expect(page.getByText("Open", { exact: true })).toBeVisible();
+
+    // 卖家把车卖给这位买家：先出现确认对话框，确认后询盘变为已成交
+    await page.getByRole("button", { name: /sell to this buyer/i }).click();
+    await page.getByRole("button", { name: /confirm sale/i }).click();
+
+    await expect(page.getByText(/sale confirmed/i)).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(page.getByText("Sold", { exact: true })).toBeVisible({
       timeout: 10000,
     });
   });

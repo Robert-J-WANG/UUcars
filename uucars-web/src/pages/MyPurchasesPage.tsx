@@ -9,16 +9,18 @@ import OrderRow, { OrderList, OrderRowSkeleton } from "@/components/OrderRow";
 import Pagination from "@/components/Pagination";
 import ReviewDialog from "@/components/ReviewDialog";
 import type { Order } from "@/types";
-import { ShoppingBag, Star } from "lucide-react";
+import { MessageSquare, Star } from "lucide-react";
 
 const PAGE_SIZE = 10;
 
+// 买家视角的询盘列表（路径仍是 /profile/purchases，界面上叫 My Enquiries）：
+// 未关闭的询盘可以撤回；卖家确认成交后，买家可以评价卖家
 export default function MyPurchasesPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const page = Number(searchParams.get("page") ?? "1");
-  // 正在评价的订单：有值时显示评价弹窗，关闭时设回 null
+  // 正在评价的询盘：有值时显示评价弹窗，关闭时设回 null
   const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -26,10 +28,10 @@ export default function MyPurchasesPage() {
     queryFn: () => ordersApi.getMyPurchases(page, PAGE_SIZE),
   });
 
-  const cancelMutation = useMutation({
+  const withdrawMutation = useMutation({
     mutationFn: (orderId: number) => ordersApi.cancel(orderId),
     onSuccess: () => {
-      toast.success("Order cancelled.");
+      toast.success("Enquiry withdrawn.");
       queryClient.invalidateQueries({ queryKey: ["my-purchases"] });
     },
     onError: (error) => toast.error(error.message),
@@ -48,9 +50,9 @@ export default function MyPurchasesPage() {
   if (!data?.items.length) {
     return (
       <EmptyState
-        icon={<ShoppingBag className="h-8 w-8" />}
-        title="No purchases yet"
-        description="Cars you purchase will appear here."
+        icon={<MessageSquare className="h-8 w-8" />}
+        title="No enquiries yet"
+        description="Cars you contact sellers about will appear here."
         actionLabel="Browse cars"
         onAction={() => navigate("/cars")}
       />
@@ -60,7 +62,7 @@ export default function MyPurchasesPage() {
   return (
     <div className="space-y-6">
       <p className="text-sm text-text-secondary">
-        {data.totalCount} order{data.totalCount !== 1 ? "s" : ""}
+        {data.totalCount} enquir{data.totalCount !== 1 ? "ies" : "y"}
       </p>
 
       <OrderList>
@@ -69,17 +71,17 @@ export default function MyPurchasesPage() {
             key={order.id}
             order={order}
             perspective="buyer"
-            // 进行中的订单可以取消；已完成且还没评价的订单可以评价卖家
+            // 未关闭的询盘可以撤回；卖家确认成交且还没评价的，可以评价卖家
             actions={
               order.status === "Pending" ? (
                 <Button
                   variant="outline"
                   size="sm"
                   className="border-danger text-danger hover:bg-danger-light hover:text-danger"
-                  onClick={() => cancelMutation.mutate(order.id)}
-                  disabled={cancelMutation.isPending}
+                  onClick={() => withdrawMutation.mutate(order.id)}
+                  disabled={withdrawMutation.isPending}
                 >
-                  Cancel
+                  Withdraw
                 </Button>
               ) : (
                 order.status === "Completed" &&

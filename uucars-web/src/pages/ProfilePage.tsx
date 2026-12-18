@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuthStore } from "@/stores/authStore";
-import { ListFilter, Heart, ShoppingBag, TrendingUp } from "lucide-react";
+import { ListFilter, Heart, MessageSquare, TrendingUp } from "lucide-react";
 
 const tabs = [
   { to: "/profile/listings", label: "My Listings", icon: ListFilter },
   { to: "/profile/favorites", label: "Saved Cars", icon: Heart },
-  { to: "/profile/purchases", label: "My Purchases", icon: ShoppingBag },
+  // 路径沿用 /profile/purchases；买家在这里看到自己发起的询盘
+  { to: "/profile/purchases", label: "My Enquiries", icon: MessageSquare },
   { to: "/profile/sales", label: "My Sales", icon: TrendingUp },
 ];
 
