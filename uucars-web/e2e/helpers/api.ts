@@ -43,3 +43,49 @@ export async function loginAndGetToken(
   const body = await res.json();
   return body.data.token;
 }
+
+// 准备一辆已上架的车辆：卖家创建并提交审核，Admin 审核通过。全部走 API，返回车辆 Id。
+// 车辆本身不是这类测试要验证的内容，所以字段固定，只有标题由调用方决定
+export async function createPublishedCar(
+  request: APIRequestContext,
+  sellerToken: string,
+  adminToken: string,
+  title: string,
+): Promise<number> {
+  const carRes = await request.post(`${BASE_URL}/cars`, {
+    headers: { Authorization: `Bearer ${sellerToken}` },
+    data: {
+      title,
+      brand: "Honda",
+      model: "Fit",
+      year: 2018,
+      price: 15000,
+      mileage: 60000,
+    },
+  });
+  const carId: number = (await carRes.json()).data.id;
+
+  await request.post(`${BASE_URL}/cars/${carId}/submit`, {
+    headers: { Authorization: `Bearer ${sellerToken}` },
+  });
+  await request.post(`${BASE_URL}/admin/cars/${carId}/approve`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+
+  return carId;
+}
+
+// 买家对一辆车发起对话（带第一条消息），走 API，返回对话 Id 和卖家 Id
+export async function startConversation(
+  request: APIRequestContext,
+  buyerToken: string,
+  carId: number,
+  message: string,
+): Promise<{ id: number; sellerId: number }> {
+  const res = await request.post(`${BASE_URL}/orders`, {
+    headers: { Authorization: `Bearer ${buyerToken}` },
+    data: { carId, message },
+  });
+  const { id, sellerId } = (await res.json()).data;
+  return { id, sellerId };
+}
