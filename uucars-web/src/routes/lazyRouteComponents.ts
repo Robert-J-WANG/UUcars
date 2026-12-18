@@ -8,6 +8,7 @@ export const AdminDashboardPage = lazy(
   () => import("@/pages/AdminDashboardPage"),
 );
 export const AdminPendingPage = lazy(() => import("@/pages/AdminPendingPage"));
+export const AdminCarsPage = lazy(() => import("@/pages/AdminCarsPage"));
 
 export const GoogleAuthLayout = lazy(
   () => import("@/components/GoogleAuthLayout"),

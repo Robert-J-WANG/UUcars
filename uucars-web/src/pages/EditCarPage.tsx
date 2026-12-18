@@ -4,7 +4,7 @@ import CarForm from "@/components/CarForm";
 import ImageUploader from "@/components/ImageUploader";
 import { Button } from "@/components/ui/button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
@@ -12,6 +12,7 @@ export default function EditCarPage() {
   const { id } = useParams();
   const carId = Number(id);
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
 
   /* ---------- 请求车辆数据-用于表单回填 --------- */
@@ -26,7 +27,17 @@ export default function EditCarPage() {
     mutationFn: (values: CarFormValues) => carsApi.update(carId, values),
     onSuccess: () => {
       toast.success("Changes saved!");
-      queryClient.invalidateQueries({ queryKey: ["car", carId] });
+      // 已发布车辆的改动会出现在公开列表和未结束的对话里（对话显示当前价格）
+      for (const queryKey of [["car", carId], ["cars"], ["my-listings"], ["conversation"]]) {
+        queryClient.invalidateQueries({ queryKey });
+      }
+      // 已发布的车保存后就改完了，回到进入编辑页之前的页面（车辆详情页或 My Listings）；
+      // 直接打开编辑页时没有站内的上一页，回到 My Listings。
+      // 草稿还要传图片、提交审核，留在本页
+      if (car?.status === "Published") {
+        if (location.key !== "default") navigate(-1);
+        else navigate("/profile/listings");
+      }
     },
     onError: (error) => {
       toast.error(error.message);
@@ -52,8 +63,9 @@ export default function EditCarPage() {
   if (isLoading) return <div className="p-8">Loading...</div>;
   if (!car) return <div className="p-8">Car not found.</div>;
 
-  // 不是草稿状态，不允许编辑
-  if (car.status !== "Draft") {
+  // 草稿和已发布的车可以编辑；审核中和已售的车不能
+  const isPublished = car.status === "Published";
+  if (car.status !== "Draft" && !isPublished) {
     return (
       <div className="mx-auto max-w-3xl p-8 text-center">
         <p className="text-text-secondary">
@@ -83,14 +95,22 @@ export default function EditCarPage() {
 
       <div className="flex items-center justify-between">
         <h1 className="page-title">Edit Car</h1>
-        {/* 提交审核按钮 */}
-        <Button
-          onClick={() => submitMutation.mutate()}
-          disabled={submitMutation.isPending}
-        >
-          {submitMutation.isPending ? "Submitting..." : "Submit for Review"}
-        </Button>
+        {/* 提交审核按钮：只有草稿需要，已发布的车改完不用重新审核 */}
+        {!isPublished && (
+          <Button
+            onClick={() => submitMutation.mutate()}
+            disabled={submitMutation.isPending}
+          >
+            {submitMutation.isPending ? "Submitting..." : "Submit for Review"}
+          </Button>
+        )}
       </div>
+
+      {isPublished && (
+        <p className="rounded-md bg-warning-light px-4 py-3 text-sm text-text-primary">
+          This listing is live. Buyers see your changes as soon as you save them.
+        </p>
+      )}
 
       {/* 图片上传 */}
       <ImageUploader carId={carId} images={car.images} />

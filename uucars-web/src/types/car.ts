@@ -29,6 +29,8 @@ export interface Car {
   createdAt: string;
   updatedAt: string;
   coverImageUrl?: string | null;
+  // 只在车主读取自己已售出的车时返回：成交对话的 Id
+  saleConversationId?: number | null;
 }
 
 // 对应后端 CarDetailResponse（含图片列表）

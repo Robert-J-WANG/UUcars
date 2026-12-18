@@ -1,30 +1,34 @@
 // src/pages/CarDetailPage.tsx
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { carsApi, favoritesApi, ordersApi } from "@/api";
+import { carsApi, favoritesApi } from "@/api";
 import { useAuthStore } from "@/stores/authStore";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useEffect, useState } from "react";
-import ContactSellerDialog from "@/components/ContactSellerDialog";
+import ContactSellerButton from "@/components/ContactSellerButton";
 import ImageGallery from "@/components/ImageGallery";
+import ListingActions from "@/components/ListingActions";
 import LoadingState from "@/components/LoadingState";
 import StatusBadge from "@/components/StatusBadge";
 import SellerRating from "@/components/SellerRating";
-import { useOpenConversation } from "@/hooks/useOpenConversation";
 import { formatMileage, formatPrice } from "@/lib/format";
 import SimilarCars from "@/components/SimilarCars";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronRight,
+  Heart,
+  MessageSquare,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export default function CarDetailPage() {
   const { id } = useParams();
   const carId = Number(id);
   const { user, isAuthenticated, isInitializing } = useAuthStore();
   const queryClient = useQueryClient();
-  const [dialogOpen, setDialogOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const openConversation = useOpenConversation();
 
   // 本地收藏状态：控制按钮显示什么、点击时立即切换成什么
   const [isFavorited, setIsFavorited] = useState(false);
@@ -49,23 +53,6 @@ export default function CarDetailPage() {
     queryKey: ["favorite", carId],
     queryFn: () => favoritesApi.check(carId),
     enabled: !isNaN(carId) && isAuthenticated(),
-  });
-
-  // 当前用户在这辆车上是否已有未关闭的对话：有的话，Contact seller 换成 View conversation，
-  // 避免再发起一个对话被后端拒绝。车辆详情接口是公开接口，只返回车辆本身的信息，不包含当前用户自己的对话，所以单独查询。
-  // 只有买家（已登录、不是车主、不是 Admin）面对在售车辆时才需要查
-  const canAskForConversation =
-    !isNaN(carId) &&
-    isAuthenticated() &&
-    user?.role !== "Admin" &&
-    !!car &&
-    user?.id !== car.sellerId &&
-    car.status === "Published";
-  const { data: openConversationId, isLoading: isCheckingConversation } = useQuery({
-    // key 里带用户 Id：结果是当前用户自己的对话，不能被换账号后的用户复用
-    queryKey: ["open-conversation", user?.id, carId],
-    queryFn: () => ordersApi.getOpenConversationId(carId),
-    enabled: canAskForConversation,
   });
 
   // 服务器的值到达之后，才知道真实的收藏状态，这时候才同步进本地 state
@@ -138,18 +125,6 @@ export default function CarDetailPage() {
     onSettled: () => invalidateFavoriteQueries(),
   });
 
-  /* ── 提交审核 mutation（卖家本人，草稿状态） ── */
-  const submitMutation = useMutation({
-    mutationFn: () => carsApi.submit(carId),
-    onSuccess: () => {
-      toast.success("Submitted for review!");
-      // 详情页的状态标签和 My Listings 的状态都要刷新
-      queryClient.invalidateQueries({ queryKey: ["car", carId] });
-      queryClient.invalidateQueries({ queryKey: ["my-listings"] });
-    },
-    onError: (error) => toast.error(error.message),
-  });
-
   // 等待会话恢复时车辆请求还没有发出（isLoading 为 false），
   // 需要单独判断 isInitializing，否则会误显示 "Car not found"。
   if (isInitializing || isLoading) return <LoadingState />;
@@ -165,7 +140,16 @@ export default function CarDetailPage() {
   // 买家能打开的车辆都已发布，显示 "Published" 只会增加干扰。
   const canSeeStatus = isOwner || isAdmin;
   const canEditDraft = isOwner && car.status === "Draft";
-  const hasActions = !isAuthenticated() || canEditDraft || canContactSeller;
+  const canManageListing = isOwner && car.status === "Published";
+  // 在本站成交的车，车主可以回到成交的对话
+  const saleConversationId =
+    isOwner && car.status === "Sold" ? (car.saleConversationId ?? null) : null;
+  const hasActions =
+    !isAuthenticated() ||
+    canEditDraft ||
+    canManageListing ||
+    canContactSeller ||
+    saleConversationId != null;
 
   // 品牌和型号是卖家自己输入的，可能是小写（如 "nissan"）。
   // capitalize 只在显示时把每个单词的首字母变成大写，不改数据；
@@ -320,46 +304,53 @@ export default function CarDetailPage() {
                 </Link>
               </div>
 
-              {/* ── 操作按钮：没有可用操作时（如 Admin、已发布车辆的车主）不显示这一栏 ── */}
+              {/* ── 操作按钮：没有可用操作时（如 Admin）不显示这一栏 ── */}
               {hasActions && (
                 <div
                   className="space-y-2 border-t pt-5 border-border text-text-inverse"
                 >
                   {/* 购买相关的按钮是这个页面最关键的操作，用品牌红（accent） */}
                   {!isAuthenticated() && (
-                    <Button asChild className="w-full" variant="accent">
+                    <Button asChild variant="accent" size="sm" className="h-9 w-full gap-1.5">
                       <Link
                         to="/login"
                         state={{ from: { pathname: location.pathname } }}
                       >
-                        Sign in to purchase
+                        <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                        Sign in to contact seller
                       </Link>
                     </Button>
                   )}
 
-                  {/* 与后端规则一致：只有草稿可以编辑和提交审核。
-                      提交后车辆进入审核或已发布状态，卖家不再看到这两个按钮 */}
+                  {/* 与后端规则一致：只有草稿可以编辑、提交审核和删除。
+                      提交后车辆进入审核状态，卖家不再看到这一排按钮 */}
                   {canEditDraft && (
-                    <>
-                      <Button asChild className="w-full">
-                        <Link to={`/cars/${car.id}/edit`}>Edit Listing</Link>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="w-full"
-                        onClick={() => submitMutation.mutate()}
-                        disabled={submitMutation.isPending}
-                      >
-                        Submit for Review
-                      </Button>
-                    </>
+                    <ListingActions
+                      carId={car.id}
+                      status="Draft"
+                      // 删除后这个页面的车辆已经不存在，回到 My Listings；replace 让后退不再回到这里
+                      onDeleted={() => navigate("/profile/listings", { replace: true })}
+                    />
+                  )}
+
+                  {canManageListing && <ListingActions carId={car.id} status="Published" />}
+
+                  {saleConversationId != null && (
+                    <ListingActions
+                      carId={car.id}
+                      status="Sold"
+                      saleConversationId={saleConversationId}
+                    />
                   )}
 
                   {canContactSeller && (
-                    <div className="flex flex-col gap-6">
+                    // 和车主的操作按钮同一套样式：小按钮、图标加文字、等宽排成一行。
+                    // 联系卖家是买家的主要操作，用品牌红区分
+                    <div className="flex gap-2">
                       <Button
                         variant="outline"
-                        className="w-full gap-2"
+                        size="sm"
+                        className="h-9 flex-1 gap-1.5"
                         onClick={() =>
                           isFavorited
                             ? removeFavoriteMutation.mutate()
@@ -371,21 +362,13 @@ export default function CarDetailPage() {
                           isCheckingFavorite
                         }
                       >
-                        {isFavorited ? "♥ Saved" : "♡ Save Car"}
+                        <Heart
+                          className={cn("h-3.5 w-3.5", isFavorited && "fill-current")}
+                          aria-hidden="true"
+                        />
+                        {isFavorited ? "Saved" : "Save car"}
                       </Button>
-                      <Button
-                        variant="accent"
-                        className="w-full"
-                        // 查询结果到达之前先禁用，避免已有对话的买家又打开发送对话框
-                        disabled={isCheckingConversation}
-                        onClick={() =>
-                          openConversationId != null
-                            ? openConversation(openConversationId)
-                            : setDialogOpen(true)
-                        }
-                      >
-                        {openConversationId != null ? "View conversation" : "Contact seller"}
-                      </Button>
+                      <ContactSellerButton car={car} />
                     </div>
                   )}
                 </div>
@@ -397,11 +380,6 @@ export default function CarDetailPage() {
 
       {/* 同品牌推荐：只推荐在售车辆，当前这辆不重复出现 */}
       <SimilarCars brand={car.brand} excludeCarId={car.id} />
-
-      {/* ── 联系卖家（发起对话）：打开时渲染、关闭时卸载 ── */}
-      {dialogOpen && (
-        <ContactSellerDialog car={car} onClose={() => setDialogOpen(false)} />
-      )}
     </div>
   );
 }
