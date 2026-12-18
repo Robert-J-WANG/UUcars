@@ -152,7 +152,7 @@ public class OrderService
         order.Status = OrderStatus.Cancelled;
         order.UpdatedAt = DateTime.UtcNow;
 
-        _context.Orders.Update(order);
+        // 询盘是用同一个 DbContext 读出来的，EF 会自己检测到变更，不需要再调用 Update
         await _context.SaveChangesAsync(cancellationToken);
 
         await _notificationService.SendNotificationAsync(
@@ -192,7 +192,6 @@ public class OrderService
         order.Status = OrderStatus.Cancelled;
         order.UpdatedAt = DateTime.UtcNow;
 
-        _context.Orders.Update(order);
         await _context.SaveChangesAsync(cancellationToken);
 
         await _notificationService.SendNotificationAsync(
@@ -259,9 +258,8 @@ public class OrderService
         }
 
         // 同一次保存：询盘、车辆、其他询盘要么都成功，要么都回滚。
+        // 它们都是用同一个 DbContext 读出来的，EF 会自己检测到变更。
         // 车辆有 RowVersion：卖家操作期间车辆被别人改过（比如 Admin 下架），这里会触发并发异常
-        _context.Orders.Update(order);
-        _context.Cars.Update(car);
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
@@ -298,6 +296,27 @@ public class OrderService
         return MapToResponse(order);
     }
 
+    // =============================================
+    // 询盘详情：对话页用它显示车辆、交易双方和状态。只有买家和卖家可以查看
+    // =============================================
+    public async Task<OrderResponse> GetByIdAsync(
+        int orderId,
+        int currentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var order = await _orderRepository.GetByIdAsync(orderId, cancellationToken);
+
+        if (order == null)
+            throw new OrderNotFoundException(orderId);
+
+        if (order.BuyerId != currentUserId && order.SellerId != currentUserId)
+            throw new ForbiddenException();
+
+        // 沿用列表的映射：已评价、第一条消息、未读数都在这里补全
+        var items = await MapPageAsync([order], currentUserId, cancellationToken);
+        return items.Single();
+    }
+
     public async Task<PagedResponse<OrderResponse>> GetMyPurchasesAsync(int buyerId, CarQueryRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -306,7 +325,7 @@ public class OrderService
 
         var (orders, totalCount) = await _orderRepository.GetByBuyerAsync(buyerId, page, pageSize, cancellationToken);
 
-        var items = await MapPageAsync(orders, cancellationToken);
+        var items = await MapPageAsync(orders, buyerId, cancellationToken);
 
         return PagedResponse<OrderResponse>.Create(items, totalCount, page, pageSize);
     }
@@ -319,31 +338,41 @@ public class OrderService
 
         var (orders, totalCount) = await _orderRepository.GetBySellerAsync(sellerId, page, pageSize, cancellationToken);
 
-        var items = await MapPageAsync(orders, cancellationToken);
+        var items = await MapPageAsync(orders, sellerId, cancellationToken);
 
         return PagedResponse<OrderResponse>.Create(items, totalCount, page, pageSize);
     }
 
 
-    // 订单列表的映射：用两次批量查询取回这一页订单的"是否已评价"和"第一条消息"，再逐条映射，
-    // 不会为每一条订单各查一次
+    // 订单列表的映射：用三次批量查询取回这一页订单的"是否已评价"、"第一条消息"和"当前用户的未读数"，
+    // 再逐条映射，不会为每一条订单各查一次
     private async Task<List<OrderResponse>> MapPageAsync(
         List<Order> orders,
+        int viewerId,
         CancellationToken cancellationToken)
     {
         var orderIds = orders.Select(o => o.Id).ToList();
 
         var reviewedOrderIds = await _orderRepository.GetReviewedOrderIdsAsync(orderIds, cancellationToken);
         var firstMessages = await _orderRepository.GetFirstMessagesAsync(orderIds, cancellationToken);
+        var unreadCounts = await _orderRepository.GetUnreadCountsAsync(orderIds, viewerId, cancellationToken);
 
         return orders
-            .Select(o => MapToResponse(o, reviewedOrderIds.Contains(o.Id), firstMessages.GetValueOrDefault(o.Id)))
+            .Select(o => MapToResponse(
+                o,
+                reviewedOrderIds.Contains(o.Id),
+                firstMessages.GetValueOrDefault(o.Id),
+                unreadCounts.GetValueOrDefault(o.Id)))
             .ToList();
     }
 
     // hasReview 默认 false：创建、撤回、关闭、成交时返回的订单都不可能已有评价
-    // firstMessage 默认 null：只有创建询盘和订单列表会带上第一条消息
-    internal static OrderResponse MapToResponse(Order order, bool hasReview = false, string? firstMessage = null)
+    // firstMessage 默认 null、unreadCount 默认 0：只有订单列表和询盘详情会带上这两项
+    internal static OrderResponse MapToResponse(
+        Order order,
+        bool hasReview = false,
+        string? firstMessage = null,
+        int unreadCount = 0)
     {
         return new OrderResponse
         {
@@ -363,7 +392,8 @@ public class OrderService
             CreatedAt = order.CreatedAt,
             UpdatedAt = order.UpdatedAt,
             HasReview = hasReview,
-            FirstMessage = firstMessage
+            FirstMessage = firstMessage,
+            UnreadCount = unreadCount
         };
     }
 }

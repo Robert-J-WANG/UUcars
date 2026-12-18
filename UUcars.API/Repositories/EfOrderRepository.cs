@@ -25,6 +25,7 @@ public class EfOrderRepository : IOrderRepository
     {
         return await _context.Orders
             .Include(o => o.Car)
+            .ThenInclude(c => c.Images) // 封面图：询盘详情和各操作的返回值都带上
             .Include(o => o.Buyer)
             .Include(o => o.Seller)
             .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
@@ -200,5 +201,21 @@ public class EfOrderRepository : IOrderRepository
         return messages
             .GroupBy(m => m.OrderId)
             .ToDictionary(g => g.Key, g => g.First().Body);
+    }
+
+    public async Task<Dictionary<int, int>> GetUnreadCountsAsync(
+        List<int> orderIds,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        // 一次分组统计取回这一页所有订单的未读数，不逐条查询
+        var rows = await _context.Messages
+            .AsNoTracking()
+            .Where(m => orderIds.Contains(m.OrderId) && m.SenderId != userId && m.ReadAt == null)
+            .GroupBy(m => m.OrderId)
+            .Select(g => new { OrderId = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(r => r.OrderId, r => r.Count);
     }
 }

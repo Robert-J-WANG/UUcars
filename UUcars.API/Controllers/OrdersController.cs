@@ -117,4 +117,18 @@ public class OrdersController : ControllerBase
 
         return Ok(ApiResponse<PagedResponse<OrderResponse>>.Ok(result));
     }
+
+    // GET /orders/{id}（询盘详情，只有买家和卖家可以查看）
+    // 固定路径 my-purchases / my-sales 在前，参数路径在后
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetById(int id, CancellationToken cancellationToken)
+    {
+        var currentUserId = _currentUserService.GetCurrentUserId();
+        if (currentUserId == null)
+            return Unauthorized(ApiResponse<object>.Fail("Invalid token."));
+
+        var order = await _orderService.GetByIdAsync(id, currentUserId.Value, cancellationToken);
+
+        return Ok(ApiResponse<OrderResponse>.Ok(order));
+    }
 }

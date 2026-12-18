@@ -42,4 +42,11 @@ public interface IOrderRepository
     Task<Dictionary<int, string>> GetFirstMessagesAsync(
         List<int> orderIds,
         CancellationToken cancellationToken = default);
+
+    // 每个订单里 userId 还没读的消息条数（对方发的、ReadAt 为空），用于订单列表的 UnreadCount。
+    // 没有未读消息的订单不在结果里
+    Task<Dictionary<int, int>> GetUnreadCountsAsync(
+        List<int> orderIds,
+        int userId,
+        CancellationToken cancellationToken = default);
 }

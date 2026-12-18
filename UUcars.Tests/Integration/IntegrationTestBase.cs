@@ -150,5 +150,16 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         public int SellerId { get; set; }
         public string CarStatus { get; set; } = string.Empty;
         public string? FirstMessage { get; set; }
+        public int UnreadCount { get; set; }
+    }
+
+    protected class MessageData
+    {
+        public int Id { get; set; }
+        public int OrderId { get; set; }
+        public int SenderId { get; set; }
+        public string SenderUsername { get; set; } = string.Empty;
+        public string Body { get; set; } = string.Empty;
+        public DateTime? ReadAt { get; set; }
     }
 }

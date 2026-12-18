@@ -610,4 +610,86 @@ public class OrderServiceTests
         Assert.Equal(CarStatus.Published.ToString(), item.CarStatus);
         Assert.Equal("Can I view it on Saturday?", item.FirstMessage);
     }
+
+    [Fact]
+    public async Task GetMyListsAsync_ShouldCountOnlyTheOtherPartysUnreadMessages()
+    {
+        // Arrange：询盘 1 里有四条消息
+        //   买家发的两条未读、一条已读，卖家发的一条未读
+        // 所以卖家有 2 条未读（买家发的未读），买家有 1 条未读（卖家发的未读）
+        var context = CreateDbContext();
+        var now = DateTime.UtcNow;
+        context.Users.AddRange(NewUser(2, "buyer"), NewUser(10, "seller"));
+        context.Cars.Add(NewCar(1, 10, CarStatus.Published));
+        context.Orders.Add(NewOrder(1, 1, 2, 10, OrderStatus.Pending));
+        context.Messages.AddRange(
+            new Message { Id = 1, OrderId = 1, SenderId = 2, Body = "m1", CreatedAt = now.AddMinutes(-4) },
+            new Message { Id = 2, OrderId = 1, SenderId = 10, Body = "m2", CreatedAt = now.AddMinutes(-3) },
+            new Message { Id = 3, OrderId = 1, SenderId = 2, Body = "m3", CreatedAt = now.AddMinutes(-2), ReadAt = now },
+            new Message { Id = 4, OrderId = 1, SenderId = 2, Body = "m4", CreatedAt = now.AddMinutes(-1) });
+        await context.SaveChangesAsync();
+
+        var service = CreateService(context);
+        var query = new CarQueryRequest { Page = 1, PageSize = 10 };
+
+        // Act
+        var sales = await service.GetMySalesAsync(10, query);
+        var purchases = await service.GetMyPurchasesAsync(2, query);
+
+        // Assert
+        Assert.Equal(2, Assert.Single(sales.Items).UnreadCount);
+        Assert.Equal(1, Assert.Single(purchases.Items).UnreadCount);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_AsParticipant_ShouldReturnEnquiryWithFirstMessageAndUnreadCount()
+    {
+        // Arrange：买家的第一条消息还没有被卖家读过
+        var context = CreateDbContext();
+        var now = DateTime.UtcNow;
+        context.Users.AddRange(NewUser(2, "buyer"), NewUser(10, "seller"));
+        context.Cars.Add(NewCar(1, 10, CarStatus.Published));
+        context.Orders.Add(NewOrder(1, 1, 2, 10, OrderStatus.Pending));
+        context.Messages.Add(new Message
+            { Id = 1, OrderId = 1, SenderId = 2, Body = "Is it still available?", CreatedAt = now });
+        await context.SaveChangesAsync();
+
+        var service = CreateService(context);
+
+        // Act
+        var asSeller = await service.GetByIdAsync(1, 10);
+        var asBuyer = await service.GetByIdAsync(1, 2);
+
+        // Assert：双方看到同一个询盘；卖家有 1 条未读，买家没有（那是买家自己发的）
+        Assert.Equal("buyer", asSeller.BuyerUsername);
+        Assert.Equal("seller", asSeller.SellerUsername);
+        Assert.Equal("Is it still available?", asSeller.FirstMessage);
+        Assert.Equal(1, asSeller.UnreadCount);
+        Assert.Equal(0, asBuyer.UnreadCount);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_WhenNotParticipant_ShouldThrowForbiddenException()
+    {
+        // Arrange：用户 3 既不是买家也不是卖家
+        var context = CreateDbContext();
+        await ArrangeAsync(
+            context,
+            [NewUser(2, "buyer"), NewUser(3, "stranger"), NewUser(10, "seller")],
+            [NewCar(1, 10, CarStatus.Published)],
+            [NewOrder(1, 1, 2, 10, OrderStatus.Pending)]);
+        var service = CreateService(context);
+
+        // Act + Assert
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.GetByIdAsync(1, 3));
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_WhenOrderNotFound_ShouldThrowOrderNotFoundException()
+    {
+        var context = CreateDbContext();
+        var service = CreateService(context);
+
+        await Assert.ThrowsAsync<OrderNotFoundException>(() => service.GetByIdAsync(999, 2));
+    }
 }

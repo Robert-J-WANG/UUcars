@@ -347,6 +347,115 @@ public class CoreFlowIntegrationTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Conversation_BuyerAndSeller_ShouldExchangeMessagesAndRespectParticipantsAndClosedEnquiry()
+    {
+        // 验证询盘里的对话：
+        // 买家发询盘（第一条消息）→ 卖家看到未读并标记已读 → 卖家回复 → 买家看到未读和两条消息
+        // → 无关用户和 Admin 都不能读写 → 买家撤回询盘后对话变只读
+
+        // Step 1：卖家发布一辆车（创建、提交、Admin 审核通过）
+        var sellerToken = await RegisterAndLoginAsync("conv-seller@example.com", "conv-seller");
+        SetBearerToken(sellerToken);
+
+        var createResponse = await Client.PostAsync("/cars", JsonContent(new
+        {
+            title = "Conversation test car", brand = "Toyota", model = "Corolla",
+            year = 2020, price = 20000, mileage = 30000
+        }));
+        var car = (await DeserializeAsync<ApiResponse<CarData>>(createResponse))?.Data;
+        await Client.PostAsync($"/cars/{car!.Id}/submit", null);
+
+        var adminLoginResponse = await Client.PostAsync("/auth/login", JsonContent(new
+        {
+            email = "admin@uucars.com",
+            password = "Admin@123456"
+        }));
+        var adminToken = (await DeserializeAsync<ApiResponse<LoginData>>(adminLoginResponse))?.Data?.Token;
+        SetBearerToken(adminToken!);
+        var approveResponse = await Client.PostAsync($"/admin/cars/{car.Id}/approve", null);
+        Assert.Equal(HttpStatusCode.OK, approveResponse.StatusCode);
+
+        // Step 2：买家发起询盘，第一条消息是买家写的
+        var buyerToken = await RegisterAndLoginAsync("conv-buyer@example.com", "conv-buyer");
+        var strangerToken = await RegisterAndLoginAsync("conv-stranger@example.com", "conv-stranger");
+
+        SetBearerToken(buyerToken);
+        var enquiryResponse = await Client.PostAsync("/orders", JsonContent(new
+        {
+            carId = car.Id,
+            message = "Is it still available?"
+        }));
+        Assert.Equal(HttpStatusCode.Created, enquiryResponse.StatusCode);
+        var enquiry = (await DeserializeAsync<ApiResponse<OrderData>>(enquiryResponse))?.Data;
+        var messagesUrl = $"/orders/{enquiry!.Id}/messages";
+
+        // Step 3：买家读取对话，只有自己写的第一条消息
+        var buyerMessagesResponse = await Client.GetAsync(messagesUrl);
+        Assert.Equal(HttpStatusCode.OK, buyerMessagesResponse.StatusCode);
+        var buyerMessages = (await DeserializeAsync<ApiResponse<List<MessageData>>>(buyerMessagesResponse))?.Data;
+        var firstMessage = Assert.Single(buyerMessages!);
+        Assert.Equal("Is it still available?", firstMessage.Body);
+        Assert.Equal("conv-buyer", firstMessage.SenderUsername);
+
+        // Step 4：卖家的销售列表里这个询盘有 1 条未读；标记已读后变为 0
+        SetBearerToken(sellerToken);
+        var salesBefore = await GetMySalesAsync();
+        Assert.Equal(1, salesBefore.Single(o => o.Id == enquiry.Id).UnreadCount);
+
+        var markReadResponse = await Client.PostAsync($"{messagesUrl}/read", null);
+        Assert.Equal(HttpStatusCode.OK, markReadResponse.StatusCode);
+        var salesAfter = await GetMySalesAsync();
+        Assert.Equal(0, salesAfter.Single(o => o.Id == enquiry.Id).UnreadCount);
+
+        // Step 5：卖家回复；买家的询盘列表里出现 1 条未读，对话里有两条消息
+        var replyResponse = await Client.PostAsync(messagesUrl, JsonContent(new { body = "Yes it is. Come and see it." }));
+        Assert.Equal(HttpStatusCode.Created, replyResponse.StatusCode);
+
+        SetBearerToken(buyerToken);
+        var purchasesResponse = await Client.GetAsync("/orders/my-purchases");
+        var purchases = (await DeserializeAsync<ApiResponse<PagedData<OrderData>>>(purchasesResponse))?.Data;
+        Assert.Equal(1, purchases!.Items.Single(o => o.Id == enquiry.Id).UnreadCount);
+
+        var bothMessagesResponse = await Client.GetAsync(messagesUrl);
+        var bothMessages = (await DeserializeAsync<ApiResponse<List<MessageData>>>(bothMessagesResponse))?.Data;
+        Assert.Equal(2, bothMessages!.Count);
+        Assert.Equal("conv-seller", bothMessages[1].SenderUsername);
+
+        // Step 6：无关用户和 Admin 不能读写，也不能查看询盘详情
+        foreach (var token in new[] { strangerToken, adminToken! })
+        {
+            SetBearerToken(token);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Client.GetAsync(messagesUrl)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await Client.PostAsync(messagesUrl, JsonContent(new { body = "Hi" }))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Client.PostAsync($"{messagesUrl}/read", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Client.GetAsync($"/orders/{enquiry.Id}")).StatusCode);
+        }
+
+        // Step 7：空消息被拒绝
+        SetBearerToken(buyerToken);
+        var emptyResponse = await Client.PostAsync(messagesUrl, JsonContent(new { body = "   " }));
+        Assert.Equal(HttpStatusCode.BadRequest, emptyResponse.StatusCode);
+
+        // Step 8：买家撤回询盘后，对话变只读：不能再发送，仍可阅读
+        var withdrawResponse = await Client.PostAsync($"/orders/{enquiry.Id}/cancel", null);
+        Assert.Equal(HttpStatusCode.OK, withdrawResponse.StatusCode);
+
+        var closedSendResponse = await Client.PostAsync(messagesUrl, JsonContent(new { body = "One more thing" }));
+        Assert.Equal(HttpStatusCode.Conflict, closedSendResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Client.GetAsync(messagesUrl)).StatusCode);
+    }
+
+    // 读取当前登录用户（卖家）的销售列表
+    private async Task<List<OrderData>> GetMySalesAsync()
+    {
+        var response = await Client.GetAsync("/orders/my-sales");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var data = (await DeserializeAsync<ApiResponse<PagedData<OrderData>>>(response))?.Data;
+        return data!.Items;
+    }
+
+    [Fact]
     public async Task Database_ShouldRejectSecondPendingEnquiryFromSameBuyerForSameCar()
     {
         // 筛选唯一索引由数据库执行：服务层的检查在两次请求同时到达时拦不住，

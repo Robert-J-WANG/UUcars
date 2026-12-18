@@ -91,6 +91,21 @@ public class FakeOrderRepository : IOrderRepository
             .ToDictionary(pair => pair.Key, pair => pair.Value));
     }
 
+    // 测试中用 SeedUnreadCount 设置某个订单的未读消息数
+    private readonly Dictionary<int, int> _unreadCounts = new();
+
+    public void SeedUnreadCount(int orderId, int count) => _unreadCounts[orderId] = count;
+
+    public Task<Dictionary<int, int>> GetUnreadCountsAsync(
+        List<int> orderIds,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(_unreadCounts
+            .Where(pair => orderIds.Contains(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value));
+    }
+
     public void Seed(Order order)
     {
         if (order.Id == 0) order.Id = _nextId++;
