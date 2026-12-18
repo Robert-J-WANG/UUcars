@@ -1402,10 +1402,10 @@ Step 77 到 Step 79 的改动都在功能分支 `feature/v4-enquiries` 上，作
 
 | 提交 | 提交信息 | 内容 |
 | --- | --- | --- |
-| `eb1bcfa` | `feat(enquiries): turn orders into enquiries with a first message and seller-chosen sale` | 后端：对话流程、`Messages` 表和迁移、测试（21 个文件，新增 1777 行、删除 471 行） |
-| `2aa2515` | `feat(enquiries): contact the seller, withdraw, close and sell from the enquiry lists` | 前端的第一次提交：联系卖家的对话框和订单列表里的操作（17 个文件，新增 529 行、删除 147 行） |
-| `2f87804` | `feat(conversations): let buyers and sellers exchange messages inside an enquiry` | 后端：消息的读取、发送和标记已读，对话详情，列表里的未读数（18 个文件，新增 905 行、删除 13 行） |
-| `709a87c` | `feat(messages): add the Messages inbox, conversation page, top-nav messages menu and chat window` | 第 78 步的合并列表和未读总数等查询，第 79 步的前端界面，以及对应的测试（72 个文件，新增 3414 行、删除 801 行） |
+| `eb1bcfa` | `feat(enquiries): turn orders into enquiries with a first message and seller-chosen sale` | 后端：对话流程、`Messages` 表和迁移、测试 |
+| `2aa2515` | `feat(enquiries): contact the seller, withdraw, close and sell from the enquiry lists` | 前端的第一次提交：联系卖家的对话框和订单列表里的操作 |
+| `2f87804` | `feat(conversations): let buyers and sellers exchange messages inside an enquiry` | 后端：消息的读取、发送和标记已读，对话详情，列表里的未读数 |
+| `709a87c` | `feat(messages): add the Messages inbox, conversation page, top-nav messages menu and chat window` | 第 78 步的合并列表和未读总数等查询，第 79 步的前端界面，以及对应的测试 |
 
 #### 10.2 提交前的本地检查
 
@@ -1423,7 +1423,7 @@ npm run e2e
 cd ..
 ```
 
-通过条件：后端编译成功并通过全部测试；前端 Lint 没有错误，组件测试全部通过，Production Build 成功；端到端测试 8 条全部通过。
+通过条件：后端编译成功并通过全部测试；前端 Lint 没有错误，组件测试全部通过，Production Build 成功；端到端测试全部通过。
 
 #### 10.3 拆成三个提交
 
@@ -1533,3 +1533,245 @@ git push origin develop
 git branch -d feature/v4-enquiries
 git push origin --delete feature/v4-enquiries
 ```
+
+## Step 80 · 车源生命周期：修改、撤回与在别处售出
+
+### 这一步做什么
+
+车辆发布之后，卖家几乎没有可做的事。阅读 `CarService` 可以确认：修改、删除和四个图片操作都要求车辆是 `Draft`。一辆 `Published` 的车辆要离开公开列表，只有两条途径：卖家在某个对话里确认成交（Step 77），或者 Admin 删除它。实际卖车时经常遇到的三种情况都没有办法处理：
+
+1. **要降价、改描述或补照片。** 已发布的车辆不能修改。
+2. **暂时不想卖了。** 车辆撤不下来，买家仍然可以发起对话。
+3. **车在平台以外卖掉了。** 确认成交需要一个对话里的买家，没有买家就无法把车辆记为已售。
+
+这一步不增加车辆状态，只改变各状态下允许的操作：
+
+| 动作 | 执行者 | 车辆状态 | 这辆车未关闭的对话 |
+| --- | --- | --- | --- |
+| 修改内容和图片 | 卖家 | `Draft`、`Published` 可以修改，状态不变 | 不变 |
+| 撤回 | 卖家 | `Published` → `Draft` | 全部关闭 |
+| 在别处售出 | 卖家 | `Published` → `Sold` | 全部关闭 |
+| 删除 | 卖家 | 仍然只能删除 `Draft` | 不变 |
+
+状态值和表结构都不变，所以没有迁移。这一步只修改后端和测试。
+
+### 1. 切出功能分支
+
+Step 79 的内容发布之后，`main` 和 `develop` 指向同一个提交 `dcbe930`（发布 PR 的合并提交）。在 `develop` 上以它为起点切出功能分支：
+
+```bash
+git switch -c feature/v4-listing-lifecycle
+```
+
+### 2. 已发布车辆可以直接修改
+
+#### 2.1 哪些状态可以修改
+
+已发布车辆修改后仍然是 `Published`，不重新审核。如果要重新审核，车辆就得回到 `PendingReview`，在审核通过前从公开列表消失，降一次价就要下架一次。
+
+其他状态仍然不能修改：`PendingReview` 的车辆正在审核，Admin 看到的内容要和最终上架的一致；`Sold` 和 `Deleted` 的车辆已经结束，没有修改的意义。
+
+允许修改的状态原来分别写在每个方法里，现在集中到一个方法：
+
+```csharp
+private static void EnsureSellerCanEdit(Car car)
+{
+    if (car.Status is not (CarStatus.Draft or CarStatus.Published))
+        throw new CarStatusException(car.Id, car.Status, CarStatus.Draft);
+}
+```
+
+`is not (A or B)` 是 C# 的模式匹配写法，意思是"既不是 A，也不是 B"。`UpdateAsync` 和四个图片操作（单张上传、批量上传、删除、排序）都先做所有权检查，再调用这个方法。卖家的 `DeleteAsync` 仍然只接受 `Draft`：已发布的车辆要先撤回成草稿才能删除。
+
+#### 2.2 清理公开列表缓存
+
+公开车辆列表有缓存，缓存键都以 `cars:published:` 开头。草稿不在列表里，修改草稿不影响缓存；已发布车辆的标题、价格和封面图会显示在列表里，修改后要清掉缓存，否则列表在缓存过期前还是旧内容。
+
+```csharp
+private async Task ClearPublishedCacheAsync(Car car, CancellationToken cancellationToken)
+{
+    if (car.Status == CarStatus.Published)
+        await _cache.RemoveByPrefixAsync(CacheKeys.PublishedCarsPrefix, cancellationToken);
+}
+```
+
+修改内容和四个图片操作都在写入数据库之后调用它。图片操作也要清，是因为列表显示的封面图就是排序第一的那张图片。
+
+#### 2.3 并发冲突返回 409
+
+车辆行带 `RowVersion`（Step 62）：EF Core 保存时要求版本号和读取时一致，这一行已经被别的操作改过时，保存抛出 `DbUpdateConcurrencyException`。审核和确认成交都捕获了它并返回 409；卖家的提交、修改和删除没有捕获，全局异常处理只认识 `AppException`，会把它当作未知错误返回 500。
+
+原来只有草稿能修改，草稿很少同时被两个操作写入。已发布的车辆不同，例如卖家在一个页面改价格，同时在另一个页面确认成交。所以卖家对车辆行的写入统一经过一个方法：
+
+```csharp
+private async Task<Car> SaveCarAsync(Car car, CancellationToken cancellationToken)
+{
+    try
+    {
+        return await _carRepository.UpdateAsync(car, cancellationToken);
+    }
+    catch (DbUpdateConcurrencyException)
+    {
+        _logger.LogWarning("Concurrency conflict when saving car {CarId}", car.Id);
+        throw new ConcurrencyException();
+    }
+}
+```
+
+这个检查比较的是服务层本次请求读到的版本，处理的是两个请求同时写同一辆车。编辑请求不带 `RowVersion`，所以用户打开表单之后、提交之前发生的修改不在检查范围内。图片操作只写 `CarImages` 表，不更新车辆行，也不受它约束。
+
+### 3. 未关闭的对话显示当前价格
+
+订单的 `Price` 在发起对话时复制车辆挂牌价，确认成交时重新取车辆当前的挂牌价（Step 77）。卖家能修改已发布车辆的价格以后，未关闭的对话仍然显示旧价格：卖家在对话页看到旧数字点确认成交，记录下来的却是新价格。
+
+规则是：`Pending` 的对话显示车辆当前的挂牌价；`Completed` 和 `Cancelled` 的对话已经结束，显示订单里保存的价格。数据库里的 `Price` 不变，只改响应的映射：
+
+```csharp
+Price = order.Status == OrderStatus.Pending && order.Car != null ? order.Car.Price : order.Price,
+```
+
+单个对话的查询用 `Include` 加载整辆车，能直接取到价格。列表查询不同：`ProjectPageAsync`（Step 78）只读取投影里列出的列，没有列出的属性保持默认值，`decimal` 的默认值是 0。车辆价格原来不在投影里，只改映射的话，列表接口里未关闭对话的价格会变成 0。所以投影加上这一列：
+
+```csharp
+Car = new Car
+{
+    Id = o.Car.Id,
+    Title = o.Car.Title,
+    Brand = o.Car.Brand,
+    Year = o.Car.Year,
+    Price = o.Car.Price, // 未结束的对话显示它
+    // ……
+}
+```
+
+响应字段名仍是 `price`，前端不需要修改。
+
+### 4. 撤回与在别处售出
+
+#### 4.1 两个动作的区别
+
+撤回把车辆改回 `Draft`，之后可以修改、删除，或者重新提交审核。在别处售出把车辆改为 `Sold`。它和确认成交的区别在于没有买家：不会有任何对话变成 `Completed`，而评价只能由 `Completed` 订单的买家提交（Step 76），所以这样售出的车辆不产生评价。
+
+两个动作之后车辆都不再出售，仍然开着的对话会让买家以为还能买到，确认成交也会因为车辆不是 `Published` 而被拒绝。所以两个动作都要关闭这辆车所有 `Pending` 的对话。
+
+#### 4.2 两个动作共用一个方法
+
+两个动作只有三处不同：车辆的新状态、通知类型和通知文字。公开方法只负责给出这三项，检查和写入在同一个私有方法里：
+
+```csharp
+public Task<CarResponse> WithdrawAsync(int carId, int currentUserId,
+    CancellationToken cancellationToken = default)
+{
+    return EndPublishedListingAsync(carId, currentUserId, CarStatus.Draft,
+        NotificationTypes.ListingWithdrawn, "has been withdrawn by the seller", cancellationToken);
+}
+
+public Task<CarResponse> MarkSoldElsewhereAsync(int carId, int currentUserId,
+    CancellationToken cancellationToken = default)
+{
+    return EndPublishedListingAsync(carId, currentUserId, CarStatus.Sold,
+        NotificationTypes.ConversationClosed, "has been sold", cancellationToken);
+}
+```
+
+`EndPublishedListingAsync` 先确认车辆存在、调用者是车主、车辆是 `Published`，然后修改车辆和对话：
+
+```csharp
+var now = DateTime.UtcNow;
+car.Status = newStatus;
+car.UpdatedAt = now;
+
+var openConversations = await _orderRepository.GetOpenByCarAsync(car.Id, cancellationToken);
+foreach (var conversation in openConversations)
+{
+    conversation.Status = OrderStatus.Cancelled;
+    conversation.UpdatedAt = now;
+}
+
+var updated = await SaveCarAsync(car, cancellationToken);
+```
+
+#### 4.3 一次保存写入车辆和对话
+
+车辆和对话必须一起改变：只改了车辆，买家会留在一个无法成交的对话里；只关了对话，车辆还在出售。
+
+上面的代码只调用了保存车辆的方法。对话能一起写入，是因为 EF Core 的变更跟踪：`GetOpenByCarAsync` 没有加 `AsNoTracking`，读出来的订单由 `DbContext` 跟踪；两个仓储在一次请求里拿到的是同一个 `DbContext` 实例。`EfCarRepository.UpdateAsync` 调用 `SaveChangesAsync` 时，写入的是这个实例跟踪到的全部变化，并放在同一个事务里。车辆的版本号冲突时整次保存回滚，对话保持原样。
+
+保存成功之后才清公开列表缓存、给对话被关闭的买家发通知：保存失败时什么都没有改变，不应该发出通知。`CarService` 为此新增了 `IOrderRepository` 和 `INotificationService` 两个依赖，它们都已经注册在依赖注入容器里。
+
+#### 4.4 接口和通知
+
+`CarsController` 增加两个接口，从登录身份取用户 Id，并使用写操作的限流策略：
+
+| 接口 | 成功返回 | 主要失败情况 |
+| --- | --- | --- |
+| `POST /cars/{id}/withdraw` | 200，修改后的车辆 | 403 不是车主；404 车辆不存在；409 车辆不是 `Published` 或并发冲突 |
+| `POST /cars/{id}/sold-elsewhere` | 200，修改后的车辆 | 同上 |
+
+通知只发给对话在这次操作中被关闭的买家，`relatedId` 是对话的 Id：
+
+| 动作 | 通知类型 | 文字 |
+| --- | --- | --- |
+| 撤回 | `ListingWithdrawn`（新增） | "…" has been withdrawn by the seller. The conversation is closed. |
+| 在别处售出 | `ConversationClosed` | "…" has been sold. The conversation is closed. |
+
+### 5. 测试与验证
+
+#### 5.1 单元测试：业务规则
+
+`CarServiceTests` 用内存里的假仓储、假缓存和假通知服务：
+
+| 场景 | 验证的行为 |
+| --- | --- |
+| 车主修改已发布车辆 | 状态仍是 `Published`，价格已更新，公开列表缓存已清理 |
+| 保存时版本号冲突 | 抛出 `ConcurrencyException` |
+| 撤回 | 车辆变 `Draft`，未关闭的对话变 `Cancelled`，只有这位买家收到 `ListingWithdrawn`，缓存已清理 |
+| 在别处售出 | 车辆变 `Sold`，对话是 `Cancelled` 而不是 `Completed`，买家收到 `ConversationClosed` |
+| 撤回不是 `Published` 的车辆 | `Draft`、`PendingReview`、`Sold` 都抛出 `CarStatusException` |
+| 不是车主 | 抛出 `ForbiddenException` |
+| 调整已发布车辆的图片顺序 | 可以保存，缓存已清理 |
+
+`OrderServiceTests` 增加一项：车价从 26000 改为 24000 之后，`Pending` 的对话返回 24000，`Cancelled` 的对话返回 26000。
+
+#### 5.2 集成测试：真实 SQL Server
+
+假仓储没有 `DbContext`，验证不了车辆和对话是否在一次保存里写入，也执行不到列表查询的投影。`SellerLifecycle_EditThenWithdrawPublishedCar_ShouldCloseOpenConversation` 沿 HTTP 接口走一遍：
+
+1. 卖家发车并通过审核，买家发起对话；
+2. 卖家把价格从 15000 改为 14000，返回 200；
+3. 买家的对话列表里价格是 14000；
+4. 卖家撤回车辆，返回 200；
+5. 买家读到的对话是 `Cancelled`、车辆状态是 `Draft`，继续发消息返回 409；
+6. 未登录访问这辆车返回 404。
+
+#### 5.3 验证结果
+
+启动 Docker 后运行 `dotnet test UUcars.Tests/UUcars.Tests.csproj`：全部测试通过。
+
+### 6. 提交到功能分支
+
+测试通过后提交。项目的提交规范要求一个提交只描述一个完整的改动：实现和验证它的测试是同一个改动，放在一个提交里；设计文档里补充的对话价格规则单独提交。
+
+```bash
+git add UUcars.API UUcars.Tests
+git commit -m "feat(cars): let sellers edit, withdraw and mark published listings sold"
+```
+
+```bash
+git add docs/design/v4.md
+git commit -m "docs: show the current price in open conversations"
+```
+
+| 提交 | 提交信息 | 内容 |
+| --- | --- | --- |
+| `d5ff001` | `feat(cars): let sellers edit, withdraw and mark published listings sold` | 生命周期规则、两个新接口、对话价格和测试 |
+| `9639514` | `docs: show the current price in open conversations` | 设计文档里的对话价格规则 |
+
+这一步的学习笔记最后单独提交：
+
+```bash
+git add docs/learning/steps_v4.md
+git commit -m "docs: add the Step 80 notes"
+```
+
+通过条件：`git status --short` 没有输出。
