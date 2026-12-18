@@ -10,7 +10,7 @@ using UUcars.API.Services;
 
 namespace UUcars.Tests.Services;
 
-// 询盘里的消息：参与者权限、已关闭的询盘只读、标记已读
+// 对话里的消息：参与者权限、已关闭的对话只读、标记已读
 public class MessageServiceTests
 {
     private const int BuyerId = 2;
@@ -48,7 +48,7 @@ public class MessageServiceTests
         };
     }
 
-    // 一个买家 2、卖家 10 之间的询盘（订单 1），另有一个与它无关的用户 3
+    // 一个买家 2、卖家 10 之间的对话（订单 1），另有一个与它无关的用户 3
     private static async Task<AppDbContext> ArrangeAsync(OrderStatus status = OrderStatus.Pending)
     {
         var context = CreateDbContext();
@@ -168,14 +168,14 @@ public class MessageServiceTests
     }
 
     [Fact]
-    public async Task SendAsync_WhenEnquiryClosed_ShouldThrowEnquiryClosedExceptionAndSaveNothing()
+    public async Task SendAsync_WhenConversationClosed_ShouldThrowConversationClosedExceptionAndSaveNothing()
     {
-        // Arrange：询盘已关闭（Cancelled）
+        // Arrange：对话已关闭（Cancelled）
         var context = await ArrangeAsync(OrderStatus.Cancelled);
         var service = CreateService(context);
 
         // Act + Assert
-        await Assert.ThrowsAsync<EnquiryClosedException>(() =>
+        await Assert.ThrowsAsync<ConversationClosedException>(() =>
             service.SendAsync(1, BuyerId, new MessageCreateRequest { Body = "Hi" }));
 
         Assert.Equal(0, await context.Messages.CountAsync());
@@ -252,9 +252,9 @@ public class MessageServiceTests
     }
 
     [Fact]
-    public async Task MarkReadAsync_WhenEnquiryClosed_ShouldStillMarkMessagesRead()
+    public async Task MarkReadAsync_WhenConversationClosed_ShouldStillMarkMessagesRead()
     {
-        // Arrange：已关闭的询盘只读，但仍可以阅读并清除未读标记
+        // Arrange：已关闭的对话只读，但仍可以阅读并清除未读标记
         var context = await ArrangeAsync(OrderStatus.Cancelled);
         context.Messages.Add(NewMessage(1, BuyerId, "Hello", DateTime.UtcNow.AddMinutes(-1)));
         await context.SaveChangesAsync();

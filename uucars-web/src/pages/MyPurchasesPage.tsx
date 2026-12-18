@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { toast } from "sonner";
 import { ordersApi } from "@/api";
 import { Button } from "@/components/ui/button";
 import EmptyState from "@/components/EmptyState";
@@ -9,32 +8,23 @@ import OrderRow, { OrderList, OrderRowSkeleton } from "@/components/OrderRow";
 import Pagination from "@/components/Pagination";
 import ReviewDialog from "@/components/ReviewDialog";
 import type { Order } from "@/types";
-import { MessageSquare, Star } from "lucide-react";
+import { ShoppingBag, Star } from "lucide-react";
 
 const PAGE_SIZE = 10;
 
-// 买家视角的询盘列表（路径仍是 /profile/purchases，界面上叫 My Enquiries）：
-// 未关闭的询盘可以撤回；卖家确认成交后，买家可以评价卖家
+// 我的购买：我买到的车，只展示已完成的交易（路径 /profile/purchases）。
+// 这里不做沟通和成交相关的操作，它们都在 Messages 里；唯一的操作是评价卖家，
+// 因为评价绑定在已完成的购买上
 export default function MyPurchasesPage() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const page = Number(searchParams.get("page") ?? "1");
-  // 正在评价的询盘：有值时显示评价弹窗，关闭时设回 null
+  // 正在评价的订单：有值时显示评价弹窗，关闭时设回 null
   const [reviewOrder, setReviewOrder] = useState<Order | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["my-purchases", { page, pageSize: PAGE_SIZE }],
     queryFn: () => ordersApi.getMyPurchases(page, PAGE_SIZE),
-  });
-
-  const withdrawMutation = useMutation({
-    mutationFn: (orderId: number) => ordersApi.cancel(orderId),
-    onSuccess: () => {
-      toast.success("Enquiry withdrawn.");
-      queryClient.invalidateQueries({ queryKey: ["my-purchases"] });
-    },
-    onError: (error) => toast.error(error.message),
   });
 
   if (isLoading) {
@@ -50,9 +40,9 @@ export default function MyPurchasesPage() {
   if (!data?.items.length) {
     return (
       <EmptyState
-        icon={<MessageSquare className="h-8 w-8" />}
-        title="No enquiries yet"
-        description="Cars you contact sellers about will appear here."
+        icon={<ShoppingBag className="h-8 w-8" />}
+        title="No purchases yet"
+        description="Cars you buy will appear here once the seller confirms the sale."
         actionLabel="Browse cars"
         onAction={() => navigate("/cars")}
       />
@@ -62,7 +52,7 @@ export default function MyPurchasesPage() {
   return (
     <div className="space-y-6">
       <p className="text-sm text-text-secondary">
-        {data.totalCount} enquir{data.totalCount !== 1 ? "ies" : "y"}
+        {data.totalCount} purchase{data.totalCount !== 1 ? "s" : ""}
       </p>
 
       <OrderList>
@@ -71,31 +61,18 @@ export default function MyPurchasesPage() {
             key={order.id}
             order={order}
             perspective="buyer"
-            // 未关闭的询盘可以撤回；卖家确认成交且还没评价的，可以评价卖家
+            // 还没评价的成交，可以评价卖家
             actions={
-              order.status === "Pending" ? (
+              !order.hasReview && (
                 <Button
                   variant="outline"
                   size="sm"
-                  className="border-danger text-danger hover:bg-danger-light hover:text-danger"
-                  onClick={() => withdrawMutation.mutate(order.id)}
-                  disabled={withdrawMutation.isPending}
+                  className="gap-1.5"
+                  onClick={() => setReviewOrder(order)}
                 >
-                  Withdraw
+                  <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                  Review seller
                 </Button>
-              ) : (
-                order.status === "Completed" &&
-                !order.hasReview && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5"
-                    onClick={() => setReviewOrder(order)}
-                  >
-                    <Star className="h-3.5 w-3.5" aria-hidden="true" />
-                    Review seller
-                  </Button>
-                )
               )
             }
           />

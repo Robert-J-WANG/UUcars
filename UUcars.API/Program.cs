@@ -108,7 +108,7 @@ try
     builder.Services.AddScoped<IOrderRepository, EfOrderRepository>();
     builder.Services.AddScoped<OrderService>();
 
-    // 询盘里的消息
+    // 对话里的消息
     builder.Services.AddScoped<IMessageRepository, EfMessageRepository>();
     builder.Services.AddScoped<MessageService>();
 

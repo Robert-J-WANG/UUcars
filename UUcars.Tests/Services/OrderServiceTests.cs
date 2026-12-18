@@ -13,8 +13,8 @@ using UUcars.Tests.Fakes;
 
 namespace UUcars.Tests.Services;
 
-// 订单表同时承担"询盘"，这里的测试按询盘的规则组织：
-// 发起询盘、买家撤回、卖家关闭、卖家确认成交，以及订单列表
+// 订单表同时承担"对话"，这里的测试按对话的规则组织：
+// 发起对话、买家关闭、卖家关闭、卖家确认成交，以及订单列表
 public class OrderServiceTests
 {
     // 每个测试用一个独立的 InMemory 数据库（通过唯一的数据库名区分）
@@ -118,10 +118,10 @@ public class OrderServiceTests
         return carRepo;
     }
 
-    // ===== 发起询盘 =====
+    // ===== 发起对话 =====
 
     [Fact]
-    public async Task CreateAsync_WithValidData_ShouldCreateEnquiryWithFirstMessageAndKeepCarPublished()
+    public async Task CreateAsync_WithValidData_ShouldCreateConversationWithFirstMessageAndKeepCarPublished()
     {
         // Arrange
         var context = CreateDbContext();
@@ -137,13 +137,13 @@ public class OrderServiceTests
             2,
             new OrderCreateRequest { CarId = 1, Message = "  Is it still available?  " });
 
-        // Assert：询盘是 Pending，价格是挂牌价，第一条消息去掉了首尾空白
+        // Assert：对话是 Pending，价格是挂牌价，第一条消息去掉了首尾空白
         Assert.Equal(OrderStatus.Pending.ToString(), result.Status);
         Assert.Equal(260000, result.Price);
         Assert.Equal(10, result.SellerId);
         Assert.Equal("buyer", result.BuyerUsername);
         Assert.Equal("seller", result.SellerUsername);
-        Assert.Equal("Is it still available?", result.FirstMessage);
+        Assert.Equal("Is it still available?", result.LastMessage);
         Assert.Equal(CarStatus.Published.ToString(), result.CarStatus);
 
         // 消息保存了，发送人是买家本人
@@ -153,7 +153,7 @@ public class OrderServiceTests
         Assert.Equal("Is it still available?", message.Body);
         Assert.Null(message.ReadAt);
 
-        // 车辆不受询盘影响，缓存也不需要清理
+        // 车辆不受对话影响，缓存也不需要清理
         var car = await context.Cars.FindAsync(1);
         Assert.Equal(CarStatus.Published, car!.Status);
         Assert.Empty(cache.RemovedPrefixes);
@@ -166,7 +166,7 @@ public class OrderServiceTests
     [InlineData(CarStatus.Deleted)]
     public async Task CreateAsync_WhenCarNotPublished_ShouldThrowCarNotAvailableException(CarStatus status)
     {
-        // Arrange：只有 Published 的车才能被询盘
+        // Arrange：只有 Published 的车才能被对话
         var context = CreateDbContext();
         var carRepo = await ArrangeAsync(
             context,
@@ -210,9 +210,9 @@ public class OrderServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_WhenOpenEnquiryExists_ShouldThrowEnquiryAlreadyExistsException()
+    public async Task CreateAsync_WhenOpenConversationExists_ShouldThrowConversationAlreadyExistsException()
     {
-        // Arrange：买家 2 对车辆 1 已经有一个 Pending 的询盘
+        // Arrange：买家 2 对车辆 1 已经有一个 Pending 的对话
         var context = CreateDbContext();
         var carRepo = await ArrangeAsync(
             context,
@@ -222,19 +222,19 @@ public class OrderServiceTests
         var service = CreateService(context, carRepo);
 
         // Act + Assert
-        await Assert.ThrowsAsync<EnquiryAlreadyExistsException>(() => service.CreateAsync(
+        await Assert.ThrowsAsync<ConversationAlreadyExistsException>(() => service.CreateAsync(
             2,
             new OrderCreateRequest { CarId = 1, Message = "Hello again" }));
 
-        // 没有产生新的询盘和消息
+        // 没有产生新的对话和消息
         Assert.Equal(1, await context.Orders.CountAsync());
         Assert.Equal(0, await context.Messages.CountAsync());
     }
 
     [Fact]
-    public async Task CreateAsync_WhenPreviousEnquiryWasCancelled_ShouldAllowANewEnquiry()
+    public async Task CreateAsync_WhenPreviousConversationWasCancelled_ShouldAllowANewConversation()
     {
-        // Arrange：买家撤回过之前的询盘，现在重新询盘
+        // Arrange：买家关闭过之前的对话，现在重新发起对话
         var context = CreateDbContext();
         var carRepo = await ArrangeAsync(
             context,
@@ -277,12 +277,12 @@ public class OrderServiceTests
         Assert.Equal(result.Id, notification.RelatedId);
     }
 
-    // ===== 买家撤回询盘 =====
+    // ===== 买家关闭对话（cancel 接口） =====
 
     [Fact]
-    public async Task CancelAsync_WhenPendingAndBuyer_ShouldCancelEnquiryAndLeaveCarUnchanged()
+    public async Task CancelAsync_WhenPendingAndBuyer_ShouldCancelConversationAndLeaveCarUnchanged()
     {
-        // Arrange：询盘期间车辆一直是 Published
+        // Arrange：对话期间车辆一直是 Published
         var context = CreateDbContext();
         var carRepo = await ArrangeAsync(
             context,
@@ -295,7 +295,7 @@ public class OrderServiceTests
         // Act
         var result = await service.CancelAsync(1, 2);
 
-        // Assert：询盘已撤回，车辆不受影响，不需要清缓存
+        // Assert：对话已关闭，车辆不受影响，不需要清缓存
         Assert.Equal(OrderStatus.Cancelled.ToString(), result.Status);
         var car = await context.Cars.FindAsync(1);
         Assert.Equal(CarStatus.Published, car!.Status);
@@ -314,7 +314,7 @@ public class OrderServiceTests
             [NewOrder(1, 1, 2, 10, OrderStatus.Pending)]);
         var service = CreateService(context, carRepo);
 
-        // Act + Assert：currentUserId = 10（卖家），不是买家，不能撤回；卖家要用"关闭"
+        // Act + Assert：currentUserId = 10（卖家），不是买家，不能用买家的 cancel；卖家要用 close
         await Assert.ThrowsAsync<ForbiddenException>(() => service.CancelAsync(1, 10));
     }
 
@@ -330,7 +330,7 @@ public class OrderServiceTests
             [NewOrder(1, 1, 2, 10, OrderStatus.Cancelled)]);
         var service = CreateService(context, carRepo);
 
-        // Act + Assert：不能重复撤回
+        // Act + Assert：不能重复关闭
         await Assert.ThrowsAsync<OrderStatusException>(() => service.CancelAsync(1, 2));
     }
 
@@ -357,10 +357,10 @@ public class OrderServiceTests
         Assert.Equal(result.Id, notification.RelatedId);
     }
 
-    // ===== 卖家关闭询盘 =====
+    // ===== 卖家关闭对话 =====
 
     [Fact]
-    public async Task CloseAsync_WhenSeller_ShouldCancelEnquiryNotifyBuyerAndLeaveCarUnchanged()
+    public async Task CloseAsync_WhenSeller_ShouldCancelConversationNotifyBuyerAndLeaveCarUnchanged()
     {
         // Arrange
         var context = CreateDbContext();
@@ -375,14 +375,14 @@ public class OrderServiceTests
         // Act
         var result = await service.CloseAsync(1, 10);
 
-        // Assert：询盘关闭，车辆继续接受其他买家的询盘，买家收到通知
+        // Assert：对话关闭，车辆继续接受其他买家的对话，买家收到通知
         Assert.Equal(OrderStatus.Cancelled.ToString(), result.Status);
         var car = await context.Cars.FindAsync(1);
         Assert.Equal(CarStatus.Published, car!.Status);
 
         var notification = Assert.Single(fakeNotifications.SentNotifications);
         Assert.Equal(2, notification.UserId);
-        Assert.Equal(NotificationTypes.EnquiryClosed, notification.Type);
+        Assert.Equal(NotificationTypes.ConversationClosed, notification.Type);
         Assert.Equal(1, notification.RelatedId);
     }
 
@@ -398,7 +398,7 @@ public class OrderServiceTests
             [NewOrder(1, 1, 2, 10, OrderStatus.Pending)]);
         var service = CreateService(context, carRepo);
 
-        // Act + Assert：买家不能"关闭"，只能"撤回"
+        // Act + Assert：买家不能用卖家的 close，只能用 cancel
         await Assert.ThrowsAsync<ForbiddenException>(() => service.CloseAsync(1, 2));
     }
 
@@ -421,11 +421,11 @@ public class OrderServiceTests
     // ===== 卖家确认成交 =====
 
     [Fact]
-    public async Task CompleteAsync_ShouldSellCarCompleteChosenEnquiryAndCloseOthers()
+    public async Task CompleteAsync_ShouldSellCarCompleteChosenConversationAndCloseOthers()
     {
         // Arrange：车辆 1 的挂牌价已从 250000 改成 260000；
-        // 买家 2 和 3 各有一个未关闭的询盘，买家 4 的询盘早已撤回；
-        // 买家 3 还对另一辆车 2 有一个未关闭的询盘
+        // 买家 2 和 3 各有一个未关闭的对话，买家 4 的对话早已关闭；
+        // 买家 3 还对另一辆车 2 有一个未关闭的对话
         var context = CreateDbContext();
         var fakeNotifications = new FakeNotificationService();
         var cache = new FakeCacheService();
@@ -444,7 +444,7 @@ public class OrderServiceTests
         // Act：卖家把车卖给买家 2
         var result = await service.CompleteAsync(1, 10);
 
-        // Assert：返回值是被选中的询盘
+        // Assert：返回值是被选中的对话
         Assert.Equal(OrderStatus.Completed.ToString(), result.Status);
         Assert.Equal(260000, result.Price);
 
@@ -457,19 +457,19 @@ public class OrderServiceTests
         var orders = await context.Orders.ToDictionaryAsync(o => o.Id);
         Assert.Equal(OrderStatus.Completed, orders[1].Status);
         Assert.Equal(260000, orders[1].Price); // 成交价是成交时的挂牌价
-        Assert.Equal(OrderStatus.Cancelled, orders[2].Status); // 同一辆车的其他询盘被关闭
-        Assert.Equal(OrderStatus.Cancelled, orders[3].Status); // 已撤回的保持原样
-        Assert.Equal(OrderStatus.Pending, orders[4].Status); // 另一辆车的询盘不受影响
+        Assert.Equal(OrderStatus.Cancelled, orders[2].Status); // 同一辆车的其他对话被关闭
+        Assert.Equal(OrderStatus.Cancelled, orders[3].Status); // 早已关闭的保持原样
+        Assert.Equal(OrderStatus.Pending, orders[4].Status); // 另一辆车的对话不受影响
 
         // 车辆从公开列表消失，缓存已清理
         Assert.Contains(CacheKeys.PublishedCarsPrefix, cache.RemovedPrefixes);
 
-        // 被选中的买家收到成交通知，被关闭的买家收到关闭通知，撤回过的买家不通知
+        // 被选中的买家收到成交通知，被关闭的买家收到关闭通知，早已关闭对话的买家不通知
         Assert.Equal(2, fakeNotifications.SentNotifications.Count);
         Assert.Contains(fakeNotifications.SentNotifications,
             n => n.UserId == 2 && n.Type == NotificationTypes.SaleConfirmed && n.RelatedId == 1);
         Assert.Contains(fakeNotifications.SentNotifications,
-            n => n.UserId == 3 && n.Type == NotificationTypes.EnquiryClosed && n.RelatedId == 2);
+            n => n.UserId == 3 && n.Type == NotificationTypes.ConversationClosed && n.RelatedId == 2);
     }
 
     [Fact]
@@ -500,9 +500,9 @@ public class OrderServiceTests
     }
 
     [Fact]
-    public async Task CompleteAsync_WhenEnquiryNotPending_ShouldThrowOrderStatusException()
+    public async Task CompleteAsync_WhenConversationNotPending_ShouldThrowOrderStatusException()
     {
-        // Arrange：这条询盘已经被关闭
+        // Arrange：这条对话已经被关闭
         var context = CreateDbContext();
         var carRepo = await ArrangeAsync(
             context,
@@ -519,9 +519,9 @@ public class OrderServiceTests
     [InlineData(CarStatus.Draft)]
     [InlineData(CarStatus.Sold)]
     [InlineData(CarStatus.Deleted)]
-    public async Task CompleteAsync_WhenCarNotPublished_ShouldThrowAndLeaveEnquiryPending(CarStatus carStatus)
+    public async Task CompleteAsync_WhenCarNotPublished_ShouldThrowAndLeaveConversationPending(CarStatus carStatus)
     {
-        // Arrange：车辆已被撤下、卖出或删除，询盘还没来得及关闭
+        // Arrange：车辆已被撤下、卖出或删除，对话还没来得及关闭
         var context = CreateDbContext();
         var carRepo = await ArrangeAsync(
             context,
@@ -541,10 +541,10 @@ public class OrderServiceTests
     // ===== 订单列表的测试 =====
 
     [Fact]
-    public async Task GetMyPurchasesAsync_ShouldReturnCoverImageReviewFlagAndFirstMessage()
+    public async Task GetMyPurchasesAsync_ShouldReturnCoverImageReviewFlagAndLastMessage()
     {
         // Arrange：一辆有两张图片的车，买家对它有两笔已完成订单，其中一笔已评价；
-        // 订单 1 有两条消息，订单 2 没有消息
+        // 订单 1 有两条消息（卖家的回复是较新的一条），订单 2 没有消息
         var context = CreateDbContext();
         var now = DateTime.UtcNow;
         context.Users.AddRange(NewUser(2, "buyer"), NewUser(10, "seller"));
@@ -571,7 +571,7 @@ public class OrderServiceTests
         var service = CreateService(context);
 
         // Act
-        var result = await service.GetMyPurchasesAsync(2, new CarQueryRequest { Page = 1, PageSize = 10 });
+        var result = await service.GetMyPurchasesAsync(2, new OrderQueryRequest { Page = 1, PageSize = 10 });
 
         // Assert：封面图取排序第一的图片；只有订单 1 标记为已评价
         Assert.Equal(2, result.Items.Count);
@@ -580,15 +580,108 @@ public class OrderServiceTests
         Assert.True(result.Items.Single(o => o.Id == 1).HasReview);
         Assert.False(result.Items.Single(o => o.Id == 2).HasReview);
 
-        // 第一条消息取每个订单里创建时间最早的一条；没有消息的订单为 null
-        Assert.Equal("First message", result.Items.Single(o => o.Id == 1).FirstMessage);
-        Assert.Null(result.Items.Single(o => o.Id == 2).FirstMessage);
+        // 最新消息取每个订单里创建时间最晚的一条；没有消息的订单为 null
+        var first = result.Items.Single(o => o.Id == 1);
+        Assert.Equal("Reply from seller", first.LastMessage);
+        Assert.NotNull(first.LastMessageAt);
+        Assert.Equal(10, first.LastMessageSenderId); // 最新一条是卖家发的
+        var second = result.Items.Single(o => o.Id == 2);
+        Assert.Null(second.LastMessage);
+        Assert.Null(second.LastMessageSenderId);
+        Assert.Null(second.LastMessageAt);
     }
 
     [Fact]
-    public async Task GetMySalesAsync_ShouldReturnBuyerAndFirstMessage()
+    public async Task GetMyPurchasesAndSalesAsync_WithCompletedStatus_ShouldReturnOnlyCompletedOrders()
     {
-        // Arrange：卖家 10 收到买家 2 的一个询盘
+        // Arrange：买家 2 对卖家 10 的三辆车有三个对话：未关闭、已成交、已关闭
+        var context = CreateDbContext();
+        await ArrangeAsync(
+            context,
+            [NewUser(2, "buyer"), NewUser(10, "seller")],
+            [
+                NewCar(1, 10, CarStatus.Published),
+                NewCar(2, 10, CarStatus.Sold),
+                NewCar(3, 10, CarStatus.Published)
+            ],
+            [
+                NewOrder(1, 1, 2, 10, OrderStatus.Pending),
+                NewOrder(2, 2, 2, 10, OrderStatus.Completed),
+                NewOrder(3, 3, 2, 10, OrderStatus.Cancelled)
+            ]);
+        var service = CreateService(context);
+
+        // Act：不传状态返回全部（和以前一致），传 Completed 只返回已成交的
+        var allPurchases = await service.GetMyPurchasesAsync(2, new OrderQueryRequest());
+        var completedPurchases = await service.GetMyPurchasesAsync(
+            2, new OrderQueryRequest { Status = OrderStatus.Completed });
+        var completedSales = await service.GetMySalesAsync(
+            10, new OrderQueryRequest { Status = OrderStatus.Completed });
+
+        // Assert
+        Assert.Equal(3, allPurchases.TotalCount);
+        Assert.Equal(2, Assert.Single(completedPurchases.Items).Id);
+        Assert.Equal(1, completedPurchases.TotalCount);
+        Assert.Equal(2, Assert.Single(completedSales.Items).Id);
+    }
+
+    [Fact]
+    public async Task GetMyConversationsAsync_ShouldFilterByRoleAndSortByLatestMessage()
+    {
+        // Arrange：用户 2 既是买家又是卖家
+        //   订单 1：用户 2 买用户 10 的车 1，最新消息在 5 分钟前
+        //   订单 2：用户 3 买用户 2 的车 2，最新消息在 1 分钟前
+        //   订单 3：用户 2 买用户 10 的车 3，还没有消息，创建于 10 天前
+        //   订单 4：用户 3 和用户 10 之间的对话，和用户 2 无关
+        var context = CreateDbContext();
+        var now = DateTime.UtcNow;
+        await ArrangeAsync(
+            context,
+            [NewUser(2, "both"), NewUser(3, "other"), NewUser(10, "seller")],
+            [
+                NewCar(1, 10, CarStatus.Published), NewCar(2, 2, CarStatus.Published),
+                NewCar(3, 10, CarStatus.Published), NewCar(4, 10, CarStatus.Published)
+            ],
+            [
+                NewOrder(1, 1, 2, 10, OrderStatus.Pending),
+                NewOrder(2, 2, 3, 2, OrderStatus.Pending),
+                new Order
+                {
+                    Id = 3, CarId = 3, BuyerId = 2, SellerId = 10, Price = 260000, Status = OrderStatus.Pending,
+                    CreatedAt = now.AddDays(-10), UpdatedAt = now.AddDays(-10)
+                },
+                NewOrder(4, 4, 3, 10, OrderStatus.Pending)
+            ]);
+        context.Messages.AddRange(
+            new Message { Id = 1, OrderId = 1, SenderId = 2, Body = "m1", CreatedAt = now.AddMinutes(-5) },
+            new Message { Id = 2, OrderId = 2, SenderId = 3, Body = "m2", CreatedAt = now.AddMinutes(-1) },
+            new Message { Id = 3, OrderId = 4, SenderId = 3, Body = "m3", CreatedAt = now });
+        await context.SaveChangesAsync();
+        var service = CreateService(context);
+
+        // Act
+        var all = await service.GetMyConversationsAsync(2, new ConversationQueryRequest());
+        var buying = await service.GetMyConversationsAsync(
+            2, new ConversationQueryRequest { Role = ConversationRoles.Buying });
+        var selling = await service.GetMyConversationsAsync(
+            2, new ConversationQueryRequest { Role = ConversationRoles.Selling });
+
+        // Assert：全部 = 买家的两个加卖家的一个，和用户 2 无关的订单 4 不出现；
+        // 按最新消息的时间排序（订单 2 在 1 分钟前，订单 1 在 5 分钟前），没有消息的订单 3 排在最后
+        Assert.Equal(new[] { 2, 1, 3 }, all.Items.Select(o => o.Id).ToArray());
+        Assert.Equal(3, all.TotalCount);
+        Assert.Equal(new[] { 1, 3 }, buying.Items.Select(o => o.Id).OrderBy(id => id).ToArray());
+        Assert.Equal(2, Assert.Single(selling.Items).Id);
+
+        // 每一行带上最新消息，没有消息的对话为 null
+        Assert.Equal("m2", all.Items[0].LastMessage);
+        Assert.Null(all.Items[2].LastMessage);
+    }
+
+    [Fact]
+    public async Task GetMySalesAsync_ShouldReturnBuyerAndLastMessage()
+    {
+        // Arrange：卖家 10 收到买家 2 的一个对话
         var context = CreateDbContext();
         var now = DateTime.UtcNow;
         context.Users.AddRange(NewUser(2, "buyer"), NewUser(10, "seller"));
@@ -601,20 +694,20 @@ public class OrderServiceTests
         var service = CreateService(context);
 
         // Act
-        var result = await service.GetMySalesAsync(10, new CarQueryRequest { Page = 1, PageSize = 10 });
+        var result = await service.GetMySalesAsync(10, new OrderQueryRequest { Page = 1, PageSize = 10 });
 
         // Assert
         var item = Assert.Single(result.Items);
         Assert.Equal("buyer", item.BuyerUsername);
         Assert.Equal(OrderStatus.Pending.ToString(), item.Status);
         Assert.Equal(CarStatus.Published.ToString(), item.CarStatus);
-        Assert.Equal("Can I view it on Saturday?", item.FirstMessage);
+        Assert.Equal("Can I view it on Saturday?", item.LastMessage);
     }
 
     [Fact]
     public async Task GetMyListsAsync_ShouldCountOnlyTheOtherPartysUnreadMessages()
     {
-        // Arrange：询盘 1 里有四条消息
+        // Arrange：对话 1 里有四条消息
         //   买家发的两条未读、一条已读，卖家发的一条未读
         // 所以卖家有 2 条未读（买家发的未读），买家有 1 条未读（卖家发的未读）
         var context = CreateDbContext();
@@ -630,7 +723,7 @@ public class OrderServiceTests
         await context.SaveChangesAsync();
 
         var service = CreateService(context);
-        var query = new CarQueryRequest { Page = 1, PageSize = 10 };
+        var query = new OrderQueryRequest { Page = 1, PageSize = 10 };
 
         // Act
         var sales = await service.GetMySalesAsync(10, query);
@@ -642,7 +735,7 @@ public class OrderServiceTests
     }
 
     [Fact]
-    public async Task GetByIdAsync_AsParticipant_ShouldReturnEnquiryWithFirstMessageAndUnreadCount()
+    public async Task GetByIdAsync_AsParticipant_ShouldReturnConversationWithLastMessageAndUnreadCount()
     {
         // Arrange：买家的第一条消息还没有被卖家读过
         var context = CreateDbContext();
@@ -660,10 +753,10 @@ public class OrderServiceTests
         var asSeller = await service.GetByIdAsync(1, 10);
         var asBuyer = await service.GetByIdAsync(1, 2);
 
-        // Assert：双方看到同一个询盘；卖家有 1 条未读，买家没有（那是买家自己发的）
+        // Assert：双方看到同一个对话；卖家有 1 条未读，买家没有（那是买家自己发的）
         Assert.Equal("buyer", asSeller.BuyerUsername);
         Assert.Equal("seller", asSeller.SellerUsername);
-        Assert.Equal("Is it still available?", asSeller.FirstMessage);
+        Assert.Equal("Is it still available?", asSeller.LastMessage);
         Assert.Equal(1, asSeller.UnreadCount);
         Assert.Equal(0, asBuyer.UnreadCount);
     }
@@ -691,5 +784,69 @@ public class OrderServiceTests
         var service = CreateService(context);
 
         await Assert.ThrowsAsync<OrderNotFoundException>(() => service.GetByIdAsync(999, 2));
+    }
+
+    [Fact]
+    public async Task GetOpenConversationIdAsync_ShouldReturnOnlyMyOpenConversationOnThatCar()
+    {
+        // Arrange：车辆 1 上，买家 2 有一个未关闭的对话（Id 1），买家 3 的对话已关闭（Id 2）；
+        // 车辆 2 上，买家 2 的对话已成交（Id 3）
+        var context = CreateDbContext();
+        await ArrangeAsync(
+            context,
+            [NewUser(2, "buyer2"), NewUser(3, "buyer3"), NewUser(10, "seller")],
+            [NewCar(1, 10, CarStatus.Published), NewCar(2, 10, CarStatus.Sold)],
+            [
+                NewOrder(1, 1, 2, 10, OrderStatus.Pending),
+                NewOrder(2, 1, 3, 10, OrderStatus.Cancelled),
+                NewOrder(3, 2, 2, 10, OrderStatus.Completed)
+            ]);
+        var service = CreateService(context);
+
+        // Act + Assert
+        // 参数顺序：车辆 Id，买家 Id
+        Assert.Equal(1, await service.GetOpenConversationIdAsync(1, 2)); // 我的未关闭对话
+        Assert.Null(await service.GetOpenConversationIdAsync(1, 3)); // 已关闭的不算
+        Assert.Null(await service.GetOpenConversationIdAsync(2, 2)); // 已成交的不算
+        Assert.Null(await service.GetOpenConversationIdAsync(1, 10)); // 卖家自己没有
+        Assert.Null(await service.GetOpenConversationIdAsync(999, 2)); // 车辆不存在也只是没有
+    }
+
+    [Fact]
+    public async Task GetUnreadMessageCountAsync_ShouldCountUnreadMessagesAcrossAllMyConversations()
+    {
+        // Arrange：卖家 10 有两个对话
+        //   对话 1（买家 2）：买家发了一条未读，卖家发了一条未读
+        //   对话 2（买家 3）：买家 3 发了一条未读，另一条已读
+        //   对话 3（买家 3 和卖家 4 之间）：和用户 2、10 都无关，有一条未读
+        var context = CreateDbContext();
+        var now = DateTime.UtcNow;
+        await ArrangeAsync(
+            context,
+            [NewUser(2, "buyer2"), NewUser(3, "buyer3"), NewUser(4, "seller4"), NewUser(10, "seller")],
+            [
+                NewCar(1, 10, CarStatus.Published), NewCar(2, 10, CarStatus.Published),
+                NewCar(3, 4, CarStatus.Published)
+            ],
+            [
+                NewOrder(1, 1, 2, 10, OrderStatus.Pending),
+                NewOrder(2, 2, 3, 10, OrderStatus.Pending),
+                NewOrder(3, 3, 3, 4, OrderStatus.Pending)
+            ]);
+        context.Messages.AddRange(
+            new Message { Id = 1, OrderId = 1, SenderId = 2, Body = "m1", CreatedAt = now.AddMinutes(-5) },
+            new Message { Id = 2, OrderId = 1, SenderId = 10, Body = "m2", CreatedAt = now.AddMinutes(-4) },
+            new Message { Id = 3, OrderId = 2, SenderId = 3, Body = "m3", CreatedAt = now.AddMinutes(-3) },
+            new Message { Id = 4, OrderId = 2, SenderId = 3, Body = "m4", CreatedAt = now.AddMinutes(-2), ReadAt = now },
+            new Message { Id = 5, OrderId = 3, SenderId = 3, Body = "m5", CreatedAt = now.AddMinutes(-1) });
+        await context.SaveChangesAsync();
+        var service = CreateService(context);
+
+        // Act + Assert：卖家 10 有 2 条未读（m1、m3），买家 2 有 1 条（m2），买家 3 一条也没有
+        Assert.Equal(2, await service.GetUnreadMessageCountAsync(10));
+        Assert.Equal(1, await service.GetUnreadMessageCountAsync(2));
+        Assert.Equal(0, await service.GetUnreadMessageCountAsync(3));
+        // 卖家 4 在对话 3 里有 1 条未读，不受别的对话影响
+        Assert.Equal(1, await service.GetUnreadMessageCountAsync(4));
     }
 }

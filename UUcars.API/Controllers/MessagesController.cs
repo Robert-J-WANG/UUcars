@@ -9,8 +9,8 @@ using UUcars.API.Services;
 
 namespace UUcars.API.Controllers;
 
-// 询盘里的消息：买家和卖家在同一个询盘里的对话。
-// 路径挂在询盘下面，只有这个询盘的买家和卖家可以访问
+// 对话里的消息：买家和卖家在同一个对话里来回发送的文字。
+// 路径挂在对话下面，只有这个对话的买家和卖家可以访问
 [ApiController]
 [Route("orders/{orderId:int}/messages")]
 [Authorize]

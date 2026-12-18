@@ -12,7 +12,7 @@ const STATUS_STYLES: Record<CarStatus | OrderStatus, { label: string; className:
   Published: { label: "Published", className: "bg-success-light text-success" },
   Sold: { label: "Sold", className: "bg-danger-light text-danger" },
   Deleted: { label: "Deleted", className: "bg-border text-text-secondary" },
-  // 订单状态：订单表同时承担询盘，界面上显示为 Open（未关闭）、Sold（已成交）、Closed（已关闭）
+  // 订单状态：订单表同时承担对话，界面上显示为 Open（未关闭）、Sold（已成交）、Closed（已关闭）
   Pending: { label: "Open", className: "bg-warning-light text-warning" },
   Completed: { label: "Sold", className: "bg-success-light text-success" },
   Cancelled: { label: "Closed", className: "bg-border text-text-secondary" },
@@ -20,7 +20,7 @@ const STATUS_STYLES: Record<CarStatus | OrderStatus, { label: string; className:
 
 interface StatusBadgeProps {
   status: CarStatus | OrderStatus;
-  // 个别场景需要换一种说法，比如买家看到自己成交的询盘显示 Purchased；样式仍由 status 决定
+  // 个别场景需要换一种说法，比如买家看到自己成交的对话显示 Purchased；样式仍由 status 决定
   label?: string;
   className?: string;
 }

@@ -7,11 +7,11 @@ using UUcars.API.Repositories;
 
 namespace UUcars.API.Services;
 
-// 询盘里的消息：买家和卖家在同一个询盘里来回沟通。
+// 对话里的消息：买家和卖家在同一个对话里来回沟通。
 // 规则：
-//   只有这个询盘的买家和卖家可以读写（Admin 不是参与者，同样不能读）；
-//   已关闭（Cancelled）的询盘只读，不能再发新消息；
-//   已成交（Completed）的询盘仍可以发消息，成交后双方还要沟通交接
+//   只有这个对话的买家和卖家可以读写（Admin 不是参与者，同样不能读）；
+//   已关闭（Cancelled）的对话只读，不能再发新消息；
+//   已成交（Completed）的对话仍可以发消息，成交后双方还要沟通交接
 public class MessageService
 {
     private readonly ILogger<MessageService> _logger;
@@ -48,11 +48,11 @@ public class MessageService
     {
         var order = await LoadParticipantOrderAsync(orderId, currentUserId, cancellationToken);
 
-        // 已关闭的询盘只读
+        // 已关闭的对话只读
         if (order.Status == OrderStatus.Cancelled)
-            throw new EnquiryClosedException(orderId);
+            throw new ConversationClosedException(orderId);
 
-        // 发送人是登录的用户本人，所属询盘来自路径；客户端无法指定这两项
+        // 发送人是登录的用户本人，所属对话来自路径；客户端无法指定这两项
         var message = new Message
         {
             OrderId = orderId,
@@ -63,18 +63,18 @@ public class MessageService
 
         var created = await _messageRepository.AddAsync(message, cancellationToken);
 
-        // 发送人的用户名从询盘里取（询盘已加载了买家和卖家）
+        // 发送人的用户名从对话里取（对话已加载了买家和卖家）
         var senderUsername = order.BuyerId == currentUserId ? order.Buyer.Username : order.Seller.Username;
 
         // 日志里只记 Id，不记消息正文
         _logger.LogInformation(
-            "Message {MessageId} sent in enquiry {OrderId} by user {SenderId}",
+            "Message {MessageId} sent in conversation {OrderId} by user {SenderId}",
             created.Id, orderId, currentUserId);
 
         return MapToResponse(created, senderUsername);
     }
 
-    // 把对方发给我、我还没读的消息标记为已读。已关闭的询盘也可以标记已读
+    // 把对方发给我、我还没读的消息标记为已读。已关闭的对话也可以标记已读
     public async Task MarkReadAsync(
         int orderId,
         int currentUserId,
@@ -85,7 +85,7 @@ public class MessageService
         await _messageRepository.MarkReadAsync(orderId, currentUserId, DateTime.UtcNow, cancellationToken);
     }
 
-    // 读取询盘并检查参与者身份：询盘不存在返回 404，不是买家也不是卖家返回 403
+    // 读取对话并检查参与者身份：对话不存在返回 404，不是买家也不是卖家返回 403
     private async Task<Order> LoadParticipantOrderAsync(
         int orderId,
         int currentUserId,

@@ -149,8 +149,20 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         public decimal Price { get; set; }
         public int SellerId { get; set; }
         public string CarStatus { get; set; } = string.Empty;
-        public string? FirstMessage { get; set; }
+        public string? LastMessage { get; set; }
+        public int? LastMessageSenderId { get; set; }
+        public int BuyerId { get; set; }
         public int UnreadCount { get; set; }
+    }
+
+    protected class UnreadCountData
+    {
+        public int Count { get; set; }
+    }
+
+    protected class OpenConversationData
+    {
+        public int? ConversationId { get; set; }
     }
 
     protected class MessageData

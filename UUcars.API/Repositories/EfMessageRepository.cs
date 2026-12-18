@@ -52,7 +52,7 @@ public class EfMessageRepository : IMessageRepository
         DateTime readAt,
         CancellationToken cancellationToken = default)
     {
-        // 一个询盘里的消息很少，先读出再逐条设置 ReadAt，一次保存
+        // 一个对话里的消息很少，先读出再逐条设置 ReadAt，一次保存
         var unread = await _context.Messages
             .Where(m => m.OrderId == orderId && m.SenderId != readerId && m.ReadAt == null)
             .ToListAsync(cancellationToken);

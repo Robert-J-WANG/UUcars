@@ -8,7 +8,7 @@ describe("StatusBadge", () => {
     expect(screen.getByText("Pending")).toBeInTheDocument();
   });
 
-  it("订单状态和车辆状态使用同一个组件，询盘状态显示为 Open、Sold、Closed", () => {
+  it("订单状态和车辆状态使用同一个组件，对话状态显示为 Open、Sold、Closed", () => {
     const { rerender } = render(<StatusBadge status="Pending" />);
     expect(screen.getByText("Open")).toBeInTheDocument();
 

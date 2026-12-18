@@ -1,16 +1,17 @@
 // src/pages/CarDetailPage.tsx
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { carsApi, favoritesApi } from "@/api";
+import { carsApi, favoritesApi, ordersApi } from "@/api";
 import { useAuthStore } from "@/stores/authStore";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useEffect, useState } from "react";
-import EnquiryDialog from "@/components/EnquiryDialog";
+import ContactSellerDialog from "@/components/ContactSellerDialog";
 import ImageGallery from "@/components/ImageGallery";
 import LoadingState from "@/components/LoadingState";
 import StatusBadge from "@/components/StatusBadge";
 import SellerRating from "@/components/SellerRating";
+import { useOpenConversation } from "@/hooks/useOpenConversation";
 import { formatMileage, formatPrice } from "@/lib/format";
 import SimilarCars from "@/components/SimilarCars";
 import { ArrowLeft, ChevronRight } from "lucide-react";
@@ -23,6 +24,7 @@ export default function CarDetailPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const openConversation = useOpenConversation();
 
   // 本地收藏状态：控制按钮显示什么、点击时立即切换成什么
   const [isFavorited, setIsFavorited] = useState(false);
@@ -47,6 +49,23 @@ export default function CarDetailPage() {
     queryKey: ["favorite", carId],
     queryFn: () => favoritesApi.check(carId),
     enabled: !isNaN(carId) && isAuthenticated(),
+  });
+
+  // 当前用户在这辆车上是否已有未关闭的对话：有的话，Contact seller 换成 View conversation，
+  // 避免再发起一个对话被后端拒绝。车辆详情接口是所有人共用的缓存，不能带个人数据，所以单独查询。
+  // 只有买家（已登录、不是车主、不是 Admin）面对在售车辆时才需要查
+  const canAskForConversation =
+    !isNaN(carId) &&
+    isAuthenticated() &&
+    user?.role !== "Admin" &&
+    !!car &&
+    user?.id !== car.sellerId &&
+    car.status === "Published";
+  const { data: openConversationId, isLoading: isCheckingConversation } = useQuery({
+    // key 里带用户 Id：结果是当前用户自己的对话，不能被换账号后的用户复用
+    queryKey: ["open-conversation", user?.id, carId],
+    queryFn: () => ordersApi.getOpenConversationId(carId),
+    enabled: canAskForConversation,
   });
 
   // 服务器的值到达之后，才知道真实的收藏状态，这时候才同步进本地 state
@@ -139,7 +158,7 @@ export default function CarDetailPage() {
   /* ── 权限判断 ── */
   const isAdmin = user?.role === "Admin";
   const isOwner = user?.id === car?.sellerId;
-  // 买家可以对在售车辆联系卖家（发起询盘）；车主和 Admin 不能
+  // 买家可以对在售车辆联系卖家（发起对话）；车主和 Admin 不能
   const canContactSeller =
     isAuthenticated() && !isAdmin && !isOwner && car?.status === "Published";
   // 审核状态只对卖家本人和 Admin 有意义；
@@ -357,9 +376,15 @@ export default function CarDetailPage() {
                       <Button
                         variant="accent"
                         className="w-full"
-                        onClick={() => setDialogOpen(true)}
+                        // 查询结果到达之前先禁用，避免已有对话的买家又打开发送对话框
+                        disabled={isCheckingConversation}
+                        onClick={() =>
+                          openConversationId != null
+                            ? openConversation(openConversationId)
+                            : setDialogOpen(true)
+                        }
                       >
-                        Contact seller
+                        {openConversationId != null ? "View conversation" : "Contact seller"}
                       </Button>
                     </div>
                   )}
@@ -373,9 +398,9 @@ export default function CarDetailPage() {
       {/* 同品牌推荐：只推荐在售车辆，当前这辆不重复出现 */}
       <SimilarCars brand={car.brand} excludeCarId={car.id} />
 
-      {/* ── 联系卖家（发起询盘）：打开时渲染、关闭时卸载 ── */}
+      {/* ── 联系卖家（发起对话）：打开时渲染、关闭时卸载 ── */}
       {dialogOpen && (
-        <EnquiryDialog car={car} onClose={() => setDialogOpen(false)} />
+        <ContactSellerDialog car={car} onClose={() => setDialogOpen(false)} />
       )}
     </div>
   );

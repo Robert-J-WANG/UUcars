@@ -1,5 +1,6 @@
 // src/components/Layout.tsx
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Menu,
@@ -9,6 +10,7 @@ import {
   LogOut,
   LayoutDashboard,
   MessageSquare,
+  ShoppingBag,
   Heart,
   PlusCircle,
   ListFilter,
@@ -30,6 +32,8 @@ import {
 import { navLinkClass } from "@/lib/navLinkClass";
 import { cn } from "@/lib/utils";
 import { authApi } from "@/api";
+import ChatWindow from "./ChatWindow";
+import MessagesMenu from "./MessagesMenu";
 import NotificationBell from "./NotificationBell";
 
 // 页脚的三列链接。图标和站内其他地方保持一致：
@@ -54,7 +58,7 @@ const FOOTER_COLUMNS = [
     title: "Account",
     links: [
       { label: "Saved cars", to: "/profile/favorites", icon: Heart },
-      { label: "My enquiries", to: "/profile/purchases", icon: MessageSquare },
+      { label: "Messages", to: "/messages", icon: MessageSquare },
     ],
   },
 ];
@@ -62,6 +66,7 @@ const FOOTER_COLUMNS = [
 export default function Layout() {
   const { user, isAuthenticated, isInitializing, clearAuth } = useAuthStore();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [mobileOpen, setMobileOpen] = useState(false);
   const isAdmin = user?.role === "Admin";
 
@@ -76,6 +81,9 @@ export default function Layout() {
     } finally {
       // 清除前端状态（authStore + localStorage 里的 user）
       clearAuth();
+      // 清空所有查询缓存：缓存里有这个用户的对话、消息和订单，
+      // 不清的话，同一个浏览器里下一个登录的用户在缓存有效期内能看到它们
+      queryClient.clear();
       // 关闭移动端菜单
       setMobileOpen(false);
       // 跳转首页
@@ -154,6 +162,8 @@ export default function Layout() {
                     Sell a Car
                   </Button>
                 )}
+                {/* 普通用户的 Messages 图标：未读总数和最近对话的小列表。Admin 没有对话功能 */}
+                {!isAdmin && <MessagesMenu />}
                 {/* 通知铃铛组件*/}
                 <NotificationBell />
 
@@ -222,13 +232,22 @@ export default function Layout() {
                           My Listings
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          onClick={() => navigate("/profile/purchases")}
+                          onClick={() => navigate("/messages")}
                           className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
                         >
                           <MessageSquare
                             className="h-4 w-4 text-text-muted"
                           />
-                          My Enquiries
+                          Messages
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => navigate("/profile/purchases")}
+                          className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
+                        >
+                          <ShoppingBag
+                            className="h-4 w-4 text-text-muted"
+                          />
+                          My Purchases
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() => navigate("/profile/favorites")}
@@ -402,6 +421,9 @@ export default function Layout() {
           </p>
         </div>
       </footer>
+
+      {/* 右下角的对话小窗：在任何页面打开对话，当前页面都保留。没有打开的对话时不渲染 */}
+      {!isAdmin && <ChatWindow />}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 namespace UUcars.API.Entities;
 
 /// <summary>
-///     询盘里的一条消息。买家发起询盘时写的第一句话，就是这个询盘的第一条消息。
+///     对话里的一条消息。买家发起对话时写的第一句话，就是这个对话的第一条消息。
 /// </summary>
 public class Message
 {
@@ -10,11 +10,11 @@ public class Message
 
     public int Id { get; set; }
 
-    // 所属的询盘（询盘沿用 Order 表）
+    // 所属的对话（对话沿用 Order 表）
     public int OrderId { get; set; }
     public Order Order { get; set; } = null!;
 
-    // 发送人：询盘的买家或卖家，由服务端根据登录身份写入，不接受客户端传入
+    // 发送人：对话的买家或卖家，由服务端根据登录身份写入，不接受客户端传入
     public int SenderId { get; set; }
     public User Sender { get; set; } = null!;
 

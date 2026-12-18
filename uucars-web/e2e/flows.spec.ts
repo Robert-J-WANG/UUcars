@@ -106,9 +106,9 @@ test.describe("核心用户流程", () => {
     await expect(carCard).not.toBeVisible({ timeout: 10000 });
   });
 
-  // ── 测试4：买家联系卖家（发起询盘） ──────────────────────────
+  // ── 测试4：买家联系卖家（发起对话） ──────────────────────────
   // 车辆的准备（创建、提交、审核）全部走 API
-  // 买家发起询盘是这个测试真正要验证的行为，走 UI
+  // 买家发起对话是这个测试真正要验证的行为，走 UI
   test("测试4：买家浏览车辆并联系卖家", async ({ page, request }) => {
     const uid = Date.now().toString().slice(-6);
 
@@ -155,29 +155,40 @@ test.describe("核心用户流程", () => {
 
     await page.getByRole("button", { name: /contact seller/i }).click();
 
-    // 询盘对话框出现：用输入框的标签定位，写下第一条消息
+    // 联系卖家的对话框出现：用输入框的标签定位，写下第一条消息
     const messageBox = page.getByLabel("Message");
     await expect(messageBox).toBeVisible({ timeout: 10000 });
     await messageBox.fill("Is it still available? Could I see it this weekend?");
 
-    await page.getByRole("button", { name: /send enquiry/i }).click();
+    await page.getByRole("button", { name: /send message/i }).click();
 
-    // 发送成功：出现提示，并跳转到 My Enquiries，
-    // 列表里有这辆车和刚写的消息（车辆仍在售，标题是链接）
-    await expect(page.getByText(/enquiry sent/i)).toBeVisible({
+    // 发送成功：出现提示，并在右下角的小窗里打开刚开始的对话，当前的车辆页保留
+    await expect(page.getByText(/message sent/i)).toBeVisible({
       timeout: 10000,
     });
-    await expect(page).toHaveURL(/\/profile\/purchases/);
-    await expect(page.getByText(`Published Car ${uid}`)).toBeVisible({
-      timeout: 10000,
-    });
-    await expect(page.getByText(/is it still available/i)).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/cars/${carId}`));
+    const chat = page.getByRole("region", { name: "Conversation" });
+    await expect(chat).toBeVisible({ timeout: 10000 });
+    await expect(chat.getByText(/is it still available/i)).toBeVisible();
+    await expect(chat.getByRole("link", { name: `Published Car ${uid}` })).toBeVisible();
+
+    // 已经有了对话：车辆页上的 Contact seller 换成 View conversation；
+    // 关闭小窗后点它可以重新打开
+    await expect(
+      page.getByRole("button", { name: "View conversation" }),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("button", { name: /contact seller/i })).toHaveCount(0);
+
+    await chat.getByRole("button", { name: "Close chat window" }).click();
+    await expect(chat).toHaveCount(0);
+    await page.getByRole("button", { name: "View conversation" }).click();
+    await expect(chat).toBeVisible({ timeout: 10000 });
   });
 
-  // ── 测试5：卖家查看收到的询盘并确认成交 ────────────────────────
-  // 车辆和询盘的准备全部走 API
-  // 卖家查看询盘并把车卖给买家是这个测试真正要验证的行为，走 UI
-  test("测试5：卖家查看收到的询盘并确认成交", async ({ page, request }) => {
+  // ── 测试5：卖家查看收到的对话并确认成交 ────────────────────────
+  // 车辆和对话的准备全部走 API
+  // 卖家查看对话并把车卖给买家是这个测试真正要验证的行为，走 UI
+  test("测试5：卖家查看收到的对话并确认成交", async ({ page, request }) => {
     const uid = Date.now().toString().slice(-6);
 
     // 准备车辆
@@ -211,7 +222,7 @@ test.describe("核心用户流程", () => {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
 
-    // 买家发起询盘（带第一条消息）
+    // 买家发起对话（带第一条消息）
     const buyerEmail = `test-buyer2-${uid}@example.com`;
     await createAndVerifyUser(request, buyerEmail);
     const buyerToken = await loginAndGetToken(request, buyerEmail);
@@ -220,19 +231,25 @@ test.describe("核心用户流程", () => {
       data: { carId, message: "Hello, is the Leaf still for sale?" },
     });
 
-    // 卖家登录查看收到的询盘
+    // 卖家登录：在 Messages 收件箱里看到这个对话，打开它
     const loginPage = new LoginPage(page);
     await loginPage.loginAndWait(sellerEmail, "Test@123456");
 
-    await page.goto("/profile/sales");
+    await page.goto("/messages");
 
-    await expect(page.getByText(`Seller Sales Car ${uid}`)).toBeVisible({
+    const conversationLink = page.getByRole("link", {
+      name: new RegExp(`Seller Sales Car ${uid}`),
+    });
+    await expect(conversationLink).toBeVisible({ timeout: 10000 });
+    await expect(conversationLink).toContainText("Open");
+    await conversationLink.click();
+
+    await expect(page).toHaveURL(/\/messages\/\d+/);
+    await expect(page.getByText(/is the leaf still for sale/i)).toBeVisible({
       timeout: 10000,
     });
-    await expect(page.getByText(/is the leaf still for sale/i)).toBeVisible();
-    await expect(page.getByText("Open", { exact: true })).toBeVisible();
 
-    // 卖家把车卖给这位买家：先出现确认对话框，确认后询盘变为已成交
+    // 卖家把车卖给这位买家：先出现确认对话框，确认后对话变为已成交
     await page.getByRole("button", { name: /sell to this buyer/i }).click();
     await page.getByRole("button", { name: /confirm sale/i }).click();
 
@@ -242,5 +259,119 @@ test.describe("核心用户流程", () => {
     await expect(page.getByText("Sold", { exact: true })).toBeVisible({
       timeout: 10000,
     });
+
+    // 成交记录：My Sales 里有这辆车
+    await page.goto("/profile/sales");
+    await expect(page.getByText(`Seller Sales Car ${uid}`)).toBeVisible({
+      timeout: 10000,
+    });
+  });
+
+  // ── 测试6：卖家在对话里回复买家 ──────────────────────────────
+  // 车辆和对话的准备全部走 API；卖家看到未读、打开对话并回复是真正要验证的行为，走 UI；
+  // 买家那一侧用 API 确认回复已经送达
+  test("测试6：卖家在对话里回复买家", async ({ page, request }) => {
+    const uid = Date.now().toString().slice(-6);
+
+    // 准备车辆
+    const sellerEmail = `test-seller5-${uid}@example.com`;
+    await createAndVerifyUser(request, sellerEmail);
+    const sellerToken = await loginAndGetToken(request, sellerEmail);
+
+    const carRes = await request.post(`${API}/cars`, {
+      headers: { Authorization: `Bearer ${sellerToken}` },
+      data: {
+        title: `Conversation Car ${uid}`,
+        brand: "Toyota",
+        model: "Prius",
+        year: 2019,
+        price: 22000,
+        mileage: 40000,
+      },
+    });
+    const carId = (await carRes.json()).data.id;
+
+    await request.post(`${API}/cars/${carId}/submit`, {
+      headers: { Authorization: `Bearer ${sellerToken}` },
+    });
+
+    const adminToken = await loginAndGetToken(
+      request,
+      ADMIN_EMAIL,
+      ADMIN_PASSWORD,
+    );
+    await request.post(`${API}/admin/cars/${carId}/approve`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+
+    // 买家发起对话（带第一条消息）
+    const buyerEmail = `test-buyer5-${uid}@example.com`;
+    await createAndVerifyUser(request, buyerEmail);
+    const buyerToken = await loginAndGetToken(request, buyerEmail);
+    const conversationRes = await request.post(`${API}/orders`, {
+      headers: { Authorization: `Bearer ${buyerToken}` },
+      data: { carId, message: "Hello, is the Prius still available?" },
+    });
+    const orderId = (await conversationRes.json()).data.id;
+
+    // 卖家登录：顶栏的 Messages 图标上有 1 条未读，点开能看到这个对话
+    const loginPage = new LoginPage(page);
+    await loginPage.loginAndWait(sellerEmail, "Test@123456");
+
+    const messagesButton = page.getByRole("button", { name: "Messages (1 unread)" });
+    await expect(messagesButton).toBeVisible({ timeout: 10000 });
+    await messagesButton.click();
+    await page
+      .getByRole("link", { name: new RegExp(`Conversation Car ${uid}.*1 unread`) })
+      .click();
+
+    // 点开的对话在右下角的小窗里显示，当前页面没有跳转
+    const chat = page.getByRole("region", { name: "Conversation" });
+    await expect(chat.getByText("Hello, is the Prius still available?")).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(page).not.toHaveURL(/\/messages/);
+
+    // 打开对话就标记为已读：顶栏图标上的红标消失
+    await expect(
+      page.getByRole("button", { name: "Messages", exact: true }),
+    ).toBeVisible({ timeout: 10000 });
+
+    // 卖家在小窗里回复：消息出现在对话里
+    await chat.getByLabel("Write a message").fill("Yes it is, come and see it.");
+    await chat.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(chat.getByText("Yes it is, come and see it.")).toBeVisible({
+      timeout: 10000,
+    });
+
+    // 小窗里的"展开"进入完整的对话页，小窗随之关闭，对话内容还在
+    await chat.getByRole("link", { name: "Open full conversation" }).click();
+    await expect(page).toHaveURL(new RegExp(`/messages/${orderId}`));
+    await expect(chat).toHaveCount(0);
+    await expect(page.getByText("Yes it is, come and see it.")).toBeVisible({
+      timeout: 10000,
+    });
+
+    // Minimise 收回小窗，回到展开之前的页面
+    await page.getByRole("button", { name: "Minimise" }).click();
+    await expect(page).not.toHaveURL(/\/messages/);
+    await expect(chat.getByText("Yes it is, come and see it.")).toBeVisible({
+      timeout: 10000,
+    });
+
+    // Messages 收件箱里这个对话的预览是自己发的最新消息，前面加 You:
+    await page.goto("/messages");
+    await expect(
+      page.getByRole("link", { name: new RegExp(`Conversation Car ${uid}.*You: Yes it is`) }),
+    ).toBeVisible({ timeout: 10000 });
+
+    // 买家那一侧：对话里有两条消息，按发送顺序排列
+    const messagesRes = await request.get(`${API}/orders/${orderId}/messages`, {
+      headers: { Authorization: `Bearer ${buyerToken}` },
+    });
+    const messages = (await messagesRes.json()).data;
+    expect(messages).toHaveLength(2);
+    expect(messages[0].body).toBe("Hello, is the Prius still available?");
+    expect(messages[1].body).toBe("Yes it is, come and see it.");
   });
 });
