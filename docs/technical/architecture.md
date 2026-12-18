@@ -57,8 +57,10 @@ client attaches access tokens and handles shared transport failures; feature API
 modules unwrap the established response envelope.
 
 Access tokens stay in Zustand memory; only the user profile is persisted in
-localStorage. Refresh tokens travel in HttpOnly cookies. The notification bell
-combines the unread-notification API with SignalR `ReceiveNotification` events.
+localStorage. Refresh tokens travel in HttpOnly cookies. Signing out from the
+account menu clears the TanStack Query cache, so one user's conversations and
+orders are not shown to the next user of the same browser. The notification bell combines the
+unread-notification API with SignalR `ReceiveNotification` events.
 
 Session restoration does not block rendering. `AuthInitializer` starts the
 refresh request and renders the layout immediately, so a cold API start shows
@@ -83,15 +85,51 @@ opt-in, not part of every production build.
 | `/sellers/:id` | Public seller profile with joining date, rating breakdown and each review with its vehicle. |
 
 Authenticated pages cover listing creation and editing, the profile area
-(listings, favourites, purchases and sales) and the Admin area. Buyers review the
-seller of a completed purchase from the purchases list.
+(listings, favourites, purchases and sales), the Messages inbox and conversation
+pages, and the Admin area. Purchases and sales list completed deals only; buyers
+review the seller of a completed purchase from the purchases list.
+
+### Conversations and messaging
+
+| Route | Purpose |
+|---|---|
+| `/messages` | Inbox of every conversation the user takes part in, filtered by role (`role` URL parameter) and paginated. |
+| `/messages/:id` | One conversation: the car, the other party, the status, the messages and a reply box. Closing a conversation and, for the seller, selling to this buyer are confirmed here. |
+
+- `ConversationThread` shows and sends the messages of one conversation and marks
+  the other party's messages as read. The conversation page and the chat window
+  share it.
+- `ConversationRow` is one conversation in a list: the other party and the car,
+  a preview of the latest message (prefixed `You:` when the user sent it), its age
+  and an unread marker. The inbox and the Messages menu share it.
+- `MessagesMenu` is the header icon beside the notification bell. It shows the
+  user's total unread count and, on viewports of 768px and wider, a list of the
+  latest conversations; below that width it links to the inbox. Admins do not
+  see it.
+- `ChatWindow` is a window docked at the bottom right of the page on viewports
+  of 768px and wider. Choosing a conversation from the Messages menu, the vehicle
+  page or the first-message dialog opens it there and leaves the current page in
+  place; below that width the conversation page opens instead. It can be
+  expanded to the conversation page and minimised back to the page it was
+  expanded from. The layout renders the window, while the pages and menus that
+  open it are rendered elsewhere, so its open state is a Zustand store
+  (`chatStore`); `useOpenConversation` chooses the window or the page.
+- The vehicle page shows Contact seller, which opens a dialog for the first
+  message, or View conversation when the signed-in buyer already has an open
+  conversation about that car.
+
+Messages are read through TanStack Query. They refresh after a send and, once
+the cached data is stale, when the page regains focus; the chat window also
+re-reads its conversation every 15 seconds while it is open. Messages are not
+pushed over SignalR. The header's unread total follows the same refresh rules and
+is also refreshed after a conversation is read.
 
 ### Shared presentation components
 
 | Component or module | Responsibility |
 |---|---|
 | `CarCard` and `CarGrid` | One vehicle card for every listing view. Pages pass a `badge`, `actions` and `linkToDetail`; actions sit outside the card link. |
-| `OrderRow` and `OrderList` | One order row for purchases and sales, chosen by `perspective`. |
+| `OrderRow` and `OrderList` | One completed-deal row for purchases and sales, chosen by `perspective`; `OrderList` also frames the conversation lists. |
 | `StatusBadge` | One label and colour per vehicle and order status. |
 | `CarThumbnail` | Cover image with lazy loading and a shared placeholder. |
 | `AuthPageLayout` | Shared shell for the sign-in, registration, password and email verification pages. |
@@ -161,7 +199,7 @@ UUcars/
 ## Data model
 
 The current EF Core model contains Users, Cars, CarImages, Favorites, Orders,
-Reviews, RefreshTokens, ExternalLogins, AuditLogs and Notifications. EF Core
+Messages, Reviews, RefreshTokens, ExternalLogins, AuditLogs and Notifications. EF Core
 Migrations and `AppDbContextModelSnapshot` are the authoritative definition.
 
 See [Database schema](database-schema.md) for fields, indexes, relationships,
@@ -181,7 +219,8 @@ SignalR and the Hangfire HTML Dashboard do not all use that envelope.
 | Vehicles | `GET /cars`, `GET /cars/{id}`, `POST /cars`, `PUT /cars/{id}`, `DELETE /cars/{id}`, `POST /cars/{id}/submit`, `GET /cars/my-listings` |
 | Vehicle images | `POST /cars/{id}/images`, `POST /cars/{id}/images/batch`, `PUT /cars/{id}/images/reorder`, `DELETE /cars/{id}/images/{imageId}` |
 | Favourites | `GET /favorites`, `GET /favorites/{carId}`, `POST /favorites/{carId}`, `DELETE /favorites/{carId}` |
-| Orders | `POST /orders`, `POST /orders/{id}/cancel`, `POST /orders/{id}/complete`, `GET /orders/my-purchases`, `GET /orders/my-sales` |
+| Conversations (orders) | `POST /orders`, `GET /orders/{id}`, `POST /orders/{id}/cancel`, `POST /orders/{id}/close`, `POST /orders/{id}/complete`, `GET /orders/my-conversations`, `GET /orders/my-purchases`, `GET /orders/my-sales`, `GET /orders/unread-count`, `GET /orders/open-conversation?carId=...` |
+| Messages | `GET /orders/{orderId}/messages`, `POST /orders/{orderId}/messages`, `POST /orders/{orderId}/messages/read` |
 | Reviews | `POST /reviews`, `GET /reviews/seller/{id}` |
 | Notifications | `GET /notifications`, `PUT /notifications/{id}/read`, `PUT /notifications/read-all` |
 | Admin | `GET /admin/stats`, `GET /admin/cars/pending`, `POST /admin/cars/{id}/approve`, `POST /admin/cars/{id}/reject`, `DELETE /admin/cars/{id}`, `GET /admin/audit-logs` |
@@ -195,8 +234,11 @@ Its `sort` parameter accepts only `newest` (the default), `price-asc`,
 `price-desc` and `year-desc`; any other value returns 400. Equal prices or years
 are ordered by listing date so pages stay stable.
 
-Order list responses include `carCoverImageUrl` and `hasReview`; the review
-flags for a page are loaded with one query. `GET /reviews/seller/{id}` returns
+Order responses include `carCoverImageUrl`, `carStatus`, `hasReview`, the latest
+message (`lastMessage`, `lastMessageAt`, `lastMessageSenderId`) and the caller's
+`unreadCount`. For a page of orders the review flags, latest messages and unread
+counts are each loaded with one query. `my-purchases` and `my-sales` accept an
+optional `status`; without it they return every status. `GET /reviews/seller/{id}` returns
 the seller's name, joining date, average rating, review count and reviews, each
 with the title of the reviewed vehicle; it returns 404 for an unknown seller.
 `ReviewService` still enforces that only the buyer of a completed order can
@@ -209,6 +251,38 @@ production account-recovery endpoint.
 Interactive Scalar documentation is available at
 `http://localhost:5065/scalar/v1` with the native `http` Development profile.
 The default Compose API uses Production on port 8080 and does not expose Scalar.
+
+## Conversations
+
+An order is a conversation between a buyer and the seller of a car, and records
+the sale when it is completed. The rules live in `OrderService` and
+`MessageService`:
+
+- A buyer starts a conversation on a published car with a first message
+  (`POST /orders`). The car is unchanged and other buyers can start their own.
+  A buyer has at most one open conversation per car: the service checks first
+  and returns 409, and the filtered unique index
+  `IX_Orders_CarId_BuyerId_Pending` rejects concurrent duplicates.
+- The buyer closes a conversation with `cancel` and the seller with `close`;
+  neither changes the car.
+- The seller sells to one buyer with `complete`. In one save the chosen order
+  becomes `Completed` at the car's current listing price, the car becomes
+  `Sold` and every other open conversation about the car is closed. The car's
+  `RowVersion` guards against concurrent changes, and the published-list cache
+  is cleared after the save succeeds.
+- Only the buyer and the seller of a conversation can read it, send messages or
+  mark messages read; an Admin cannot. A closed conversation is read-only, a
+  completed one still accepts messages. The sender comes from the signed-in user
+  and the conversation from the path. Message writes use the `Write` rate-limit
+  policy, bodies are limited to 1000 characters and stored as text, and message
+  text is never logged.
+- Conversation notifications use the types `NewOrder`, `OrderCancelled`,
+  `ConversationClosed` and `SaleConfirmed`; `relatedId` is the conversation Id
+  and the frontend opens `/messages/:id`.
+- `GET /admin/stats` reports `monthlyOrders` as the orders completed in the
+  current month, by completion time, and `monthlyRevenue` as the sum of their
+  prices. The platform does not handle payments, so the sum is the listed price
+  of the cars sold.
 
 ## Caching and background work
 

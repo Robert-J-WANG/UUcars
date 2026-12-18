@@ -52,7 +52,7 @@ export default function CarDetailPage() {
   });
 
   // 当前用户在这辆车上是否已有未关闭的对话：有的话，Contact seller 换成 View conversation，
-  // 避免再发起一个对话被后端拒绝。车辆详情接口是所有人共用的缓存，不能带个人数据，所以单独查询。
+  // 避免再发起一个对话被后端拒绝。车辆详情接口是公开接口，只返回车辆本身的信息，不包含当前用户自己的对话，所以单独查询。
   // 只有买家（已登录、不是车主、不是 Admin）面对在售车辆时才需要查
   const canAskForConversation =
     !isNaN(carId) &&

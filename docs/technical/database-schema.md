@@ -6,7 +6,7 @@ truth for exact implementation details.
 
 ## Overview
 
-The EF Core model contains ten application tables. `__EFMigrationsHistory` and
+The EF Core model contains eleven application tables. `__EFMigrationsHistory` and
 Hangfire-owned SQL objects are infrastructure storage, not additional domain
 entities in this list:
 
@@ -16,7 +16,8 @@ entities in this list:
 | `Cars` | Vehicle listings, moderation state and concurrency data | V1; extended in V3 |
 | `CarImages` | Image URLs and display order for listings | V1 |
 | `Favorites` | User-to-car favourite relationships | V1 |
-| `Orders` | Buyer and seller transaction records | V1 |
+| `Orders` | Buyer–seller conversations about a car, and the sale record when one is completed | V1; used as conversations in V4 |
+| `Messages` | Messages exchanged inside a conversation | V4 |
 | `Reviews` | Buyer reviews for completed orders | V2 |
 | `RefreshTokens` | Refresh-token rotation and revocation records | V3 |
 | `AuditLogs` | Administrative moderation history | V3 |
@@ -32,6 +33,8 @@ erDiagram
     USERS ||--o{ ORDERS : buys
     USERS ||--o{ ORDERS : sells
     CARS ||--o{ ORDERS : ordered_in
+    ORDERS ||--o{ MESSAGES : contains
+    USERS ||--o{ MESSAGES : sends
     ORDERS ||--o| REVIEWS : produces
     USERS ||--o{ REVIEWS : writes
     USERS ||--o{ REVIEWS : receives
@@ -107,9 +110,45 @@ same user from favouriting the same car more than once.
 
 ### Orders
 
-`Orders` stores the car, buyer, seller, agreed `decimal(18,2)` price, status and
-creation/update timestamps. Status is stored as `Pending`, `Completed` or
-`Cancelled`. Separate indexes support car, buyer and seller lookups.
+`Orders` stores the car, buyer, seller, `decimal(18,2)` price, status and
+creation/update timestamps. An order is a conversation between a buyer and the
+seller of a car. Status is stored as text:
+
+| Status | Meaning |
+|---|---|
+| `Pending` | An open conversation. |
+| `Completed` | The seller chose this buyer and the car was sold; `Price` is the listing price at that moment. |
+| `Cancelled` | A closed conversation. |
+
+Indexes:
+
+- `IX_Orders_BuyerId` and `IX_Orders_SellerId` support the purchase, sale and
+  conversation lists;
+- the filtered unique index `IX_Orders_CarId_BuyerId_Pending` on
+  `(CarId, BuyerId)` with the filter `[Status] = 'Pending'` allows a buyer one
+  open conversation per car, and leaves closed and completed orders
+  unrestricted. It has `CarId` as its first column and there is no separate
+  `CarId` index.
+
+The filter compares the stored text, so it applies only while `Status` is stored
+as the string `Pending`.
+
+### Messages
+
+`Messages` stores the messages of a conversation.
+
+| Column | SQL type | Null | Notes |
+|---|---|---:|---|
+| `Id` | `int` | No | Identity primary key |
+| `OrderId` | `int` | No | Foreign key to `Orders` (the conversation) |
+| `SenderId` | `int` | No | Foreign key to `Users`; the buyer or the seller of the order |
+| `Body` | `nvarchar(1000)` | No | Message text |
+| `CreatedAt` | `datetime2` | No | UTC application timestamp |
+| `ReadAt` | `datetime2` | Yes | When the recipient read the message; null means unread |
+
+Indexes: `IX_Messages_OrderId_CreatedAt` on `(OrderId, CreatedAt)` supports
+reading a conversation in time order, and `IX_Messages_SenderId` supports the
+`SenderId` foreign key.
 
 ### Reviews
 
@@ -157,6 +196,8 @@ delivery, while this table preserves notifications for offline users. The
 | `Cars` | `Orders` | `CarId` | Restrict |
 | `Users` | `Orders` | `BuyerId` | Restrict |
 | `Users` | `Orders` | `SellerId` | Restrict |
+| `Orders` | `Messages` | `OrderId` | Restrict |
+| `Users` | `Messages` | `SenderId` | Restrict |
 | `Orders` | `Reviews` | `OrderId` | Restrict |
 | `Users` | `Reviews` | `ReviewerId` | Restrict |
 | `Users` | `Reviews` | `RevieweeId` | Restrict |
@@ -165,8 +206,8 @@ delivery, while this table preserves notifications for offline users. The
 | `Users` | `AuditLogs` | `AdminId` | Restrict |
 | `Users` | `Notifications` | `UserId` | Cascade |
 
-Restrict relationships preserve marketplace, transaction, review and audit
-history. Cascade relationships remove records that have no meaning without
+Restrict relationships preserve marketplace, transaction, conversation, review
+and audit history. Cascade relationships remove records that have no meaning without
 their parent.
 
 ## Concurrency
@@ -190,6 +231,7 @@ silently overwriting newer data.
 | V3 | `20260619231332_AddAuditLogsTable` | Added Admin audit history |
 | V3 | `20260721041503_AddNotificationsTable` | Added persistent notifications |
 | V3 | `20260903014903_AddExternalLoginsForGoogleOidc` | Added external identities and nullable password hashes |
+| V4 | `20261217234449_AddEnquiryMessagesAndPendingEnquiryIndex` | Added messages and the unique open-conversation index; removed the single-column `IX_Orders_CarId`. It adds structure only and leaves existing rows unchanged |
 
 Exact column definitions and generated constraints are available in:
 
