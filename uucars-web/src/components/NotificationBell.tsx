@@ -41,6 +41,8 @@ export default function NotificationBell() {
   // 当前用户的id
   const userId = useAuthStore((state) => state.user?.id);
   const [isOpen, setIsOpen] = useState(false);
+  // 当前标签页是否正在显示。切到别的标签页或最小化窗口时为 false
+  const [isPageVisible, setIsPageVisible] = useState(!document.hidden);
   const navigate = useNavigate();
 
   // 1. 获取未读消息列表（自动托管 loading / error / data 状态）
@@ -77,9 +79,20 @@ export default function NotificationBell() {
     onError: (error) => toast.error(error.message),
   });
 
-  // 4. SignalR 监听逻辑（仅在组件挂载时建立一次连接）
+  // 4. 记录标签页是否可见，供下面的 SignalR 连接使用
   useEffect(() => {
-    if (userId === undefined) return;
+    const handleVisibilityChange = () => setIsPageVisible(!document.hidden);
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, []);
+
+  // 5. SignalR 监听逻辑（只在标签页可见时保持连接）
+  // 连接只要存在，后端就不会休眠，数据库也会一直消耗免费额度，
+  // 所以标签页切到后台时断开，切回来时重新建立
+  useEffect(() => {
+    if (userId === undefined || !isPageVisible) return;
 
     /*
      * queryKey 定义在 Effect 内部，不需要放进依赖数组。
@@ -103,12 +116,30 @@ export default function NotificationBell() {
       });
     });
 
-    connection.start().catch((err) => console.error(err));
+    // 请求还没回来时标签页可能又切到后台，这时不能再建立连接
+    let isCancelled = false;
+
+    const connect = async () => {
+      // 先拉取一次通知，再建立连接：
+      // 1. 补上标签页在后台期间错过的通知
+      // 2. 离开太久时 Access Token 已过期，这个请求会通过 Axios 拦截器换到新 Token，
+      //    SignalR 自己不会刷新 Token
+      // cancelRefetch: false 表示已有相同请求在进行时直接等它，不重复发送
+      await queryClient.invalidateQueries(
+        { queryKey: queryKey },
+        { cancelRefetch: false },
+      );
+      if (isCancelled) return;
+      await connection.start();
+    };
+
+    connect().catch((err) => console.error(err));
 
     return () => {
+      isCancelled = true;
       connection.stop();
     };
-  }, [queryClient, userId]);
+  }, [queryClient, userId, isPageVisible]);
 
   return (
     <div className="relative">
@@ -136,15 +167,9 @@ export default function NotificationBell() {
             onClick={() => setIsOpen(false)}
           />
 
-          <div
-            className="absolute right-0 top-10 z-20 w-80 rounded-lg border shadow-lg bg-warning-light border-border"
-          >
-            <div
-              className="flex items-center justify-between border-b px-4 py-3 border-border"
-            >
-              <span
-                className="text-sm font-semibold text-text-primary"
-              >
+          <div className="absolute right-0 top-10 z-20 w-80 rounded-lg border shadow-lg bg-warning-light border-border">
+            <div className="flex items-center justify-between border-b px-4 py-3 border-border">
+              <span className="text-sm font-semibold text-text-primary">
                 Notifications
               </span>
               {unreadCount > 0 && (
@@ -160,9 +185,7 @@ export default function NotificationBell() {
 
             <div className="max-h-80 overflow-y-auto">
               {notifications.length === 0 ? (
-                <p
-                  className="px-4 py-6 text-center text-sm text-text-muted"
-                >
+                <p className="px-4 py-6 text-center text-sm text-text-muted">
                   No unread notifications
                 </p>
               ) : (
@@ -177,14 +200,8 @@ export default function NotificationBell() {
                     }}
                     className="w-full border-b px-4 py-3 text-left transition-colors last:border-b-0 border-border bg-transparent"
                   >
-                    <p
-                      className="text-sm text-text-primary"
-                    >
-                      {n.message}
-                    </p>
-                    <p
-                      className="mt-0.5 text-xs text-text-muted"
-                    >
+                    <p className="text-sm text-text-primary">{n.message}</p>
+                    <p className="mt-0.5 text-xs text-text-muted">
                       {new Date(n.createdAt).toLocaleDateString()}
                     </p>
                   </button>
